@@ -1,42 +1,46 @@
-import { Box, Button, Container, Stack, Typography } from '@mui/material';
-import { NavLink, Outlet } from 'react-router';
-import { appConfig } from '../config/app';
+import { Box, useMediaQuery } from '@mui/material';
+import { useState } from 'react';
+import { Outlet } from 'react-router';
+import { WEBSITE_ROLES, WEBSITE_ROLE_LABELS } from '../constants/roles';
+import { useAuth } from '../features/auth/hooks/useAuth';
+import type { Organization } from '../features/auth/types';
+import { Header } from './Header';
+import { Sidebar } from './Sidebar';
+
+export interface AdminScope {
+  label: string;
+  selected: Organization | null;
+  setSelected: (organization: Organization | null) => void;
+  refreshOrganizations: () => void;
+}
 
 export function AdminLayout() {
+  const { user } = useAuth();
+  const mobile = useMediaQuery('(max-width:1024px)');
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('tw_sidebar_collapsed') === 'true');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [selected, setSelected] = useState<Organization | null>(null);
+  const [version, setVersion] = useState(0);
+  if (!user) return null;
+  const platform = user.role === WEBSITE_ROLES.SUPER_ADMIN;
+  const label = platform ? selected?.name ?? 'All Organizations' : user.organization.name;
+
+  function toggleSidebar() {
+    localStorage.setItem('tw_sidebar_collapsed', String(!collapsed));
+    setCollapsed(!collapsed);
+  }
+
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '15rem minmax(0, 1fr)' },
-        gridTemplateRows: { xs: 'auto 1fr', md: '1fr' },
-        minHeight: '100dvh',
-      }}
-    >
-      <Stack
-        component="aside"
-        direction={{ xs: 'row', md: 'column' }}
-        sx={{ bgcolor: 'secondary.main', color: 'secondary.contrastText', p: 4, gap: 4, flexWrap: 'wrap' }}
-      >
-        <Typography variant="subtitle1" sx={{ alignSelf: { xs: 'center', md: 'start' }, fontWeight: 700 }}>
-          {appConfig.name}
-        </Typography>
-        <Stack component="nav" aria-label="Admin navigation">
-          <Button component={NavLink} to="/" end variant="contained" sx={{ justifyContent: 'flex-start' }}>
-            Overview
-          </Button>
-        </Stack>
-      </Stack>
-      <Stack sx={{ minWidth: 0 }}>
-        <Box
-          component="header"
-          sx={{ bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider', px: { xs: 4, md: 8 }, py: 3 }}
-        >
-          <Typography variant="subtitle2">Workspace</Typography>
+    <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
+      <Sidebar collapsed={collapsed} mobile={mobile} mobileOpen={mobileOpen} platform={platform}
+        role={WEBSITE_ROLE_LABELS[user.role]} onToggle={toggleSidebar} onClose={() => setMobileOpen(false)} />
+      <Box sx={{ flex: 1, minWidth: 0, maxWidth: '100%' }}>
+        <Header mobile={mobile} sidebarCollapsed={collapsed} selected={selected} onSelect={setSelected} version={version}
+          onOpenNavigation={() => setMobileOpen(true)} />
+        <Box component="main" sx={{ p: { xs: 4, md: 6 }, minWidth: 0 }}>
+          <Outlet context={{ label, selected, setSelected, refreshOrganizations: () => setVersion((value) => value + 1) } satisfies AdminScope} />
         </Box>
-        <Container component="main" maxWidth="lg" sx={{ px: { xs: 4, md: 8 }, py: { xs: 6, md: 10 } }}>
-          <Outlet />
-        </Container>
-      </Stack>
+      </Box>
     </Box>
   );
 }
