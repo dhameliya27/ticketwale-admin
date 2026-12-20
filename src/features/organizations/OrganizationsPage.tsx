@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/admin/PageHeader';
 import { SummaryCard } from '../../components/admin/SummaryCard';
 import { WEBSITE_ROLES } from '../../constants/roles';
 import type { AdminScope } from '../../layouts/AdminLayout';
+import { usersPath } from '../../layouts/navigation';
 import { downloadCsv } from '../../services/downloadCsv';
 import { useAuth } from '../auth/hooks/useAuth';
 import { DirectoryTable } from '../management/components/DirectoryTable';
@@ -20,7 +21,7 @@ const optionalColumns = ['Email', 'Mobile Number', 'Event Name'] as const;
 function OrganizationName({ row }: { row: OrganizerRow }) {
   return (
     <Stack direction="row" sx={{ gap: 2, alignItems: 'center' }}>
-      <Avatar variant="rounded" sx={{ width: 32, height: 32, bgcolor: '#EEF1EF', color: 'text.primary', fontSize: 11 }}>
+      <Avatar variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'workspace.subtle', color: 'text.primary', fontSize: 11 }}>
         {row.organizationName.split(/\s+/).slice(0, 2).map((name) => name[0]).join('').toUpperCase()}
       </Avatar>
       <Stack>
@@ -107,7 +108,8 @@ export function OrganizationsPage() {
   const rowStatus = (row: OrganizerRow) => (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
       <Chip size="small" label={STATUS_LABELS[row.status]} sx={{ fontWeight: 650, bgcolor: row.status === ORGANIZER_STATUS.ACTIVE
-        ? '#E6F5EC' : '#FDE9E7', color: row.status === ORGANIZER_STATUS.ACTIVE ? '#14703A' : '#B42318' }} />
+        ? 'workspace.positiveSurface' : 'workspace.negativeSurface', color: row.status === ORGANIZER_STATUS.ACTIVE
+        ? 'workspace.positiveText' : 'workspace.negativeText' }} />
       <Switch size="small" checked={row.status === ORGANIZER_STATUS.ACTIVE} disabled={Boolean(pending) || loading}
         onChange={() => void toggle(row)} slotProps={{ input: { 'aria-label': 'Active status for ' + row.name } }} />
     </Stack>
@@ -124,7 +126,6 @@ export function OrganizationsPage() {
   );
   return (
     <Stack spacing={5}>
-      <Typography variant="caption" color="text.secondary">Overview　›　Business　›　Organizations</Typography>
       <PageHeader stacked title="Organizations" description={platform ? 'Manage registered organizations and organizer account access.' : undefined}
         actions={platform ? <>
           <Button variant="outlined" color="secondary" startIcon={<AdminIcon name="refresh" />} onClick={refresh}>Refresh</Button>
@@ -223,7 +224,7 @@ export function OrganizationsPage() {
         closeDrawer();
       }} onViewUsers={(item) => {
         if (platform) setSelected({ id: item.id, name: item.organizationName });
-        navigate('/users');
+        navigate(usersPath);
       }} />
     </Stack>
   );

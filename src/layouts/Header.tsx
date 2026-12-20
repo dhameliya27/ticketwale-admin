@@ -1,13 +1,15 @@
 import { Alert, Box, Button, ButtonBase, Chip, IconButton, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { AdminIcon } from '../components/admin/AdminIcon';
 import { RightDrawer } from '../components/admin/RightDrawer';
+import { ThemeToggle } from '../components/admin/ThemeToggle';
 import { WEBSITE_ROLES, WEBSITE_ROLE_LABELS } from '../constants/roles';
 import { OrganizationSwitcher } from '../features/auth/components/OrganizationSwitcher';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import type { Organization } from '../features/auth/types';
-import { activeDestination, visibleNavigation } from './navigation';
+import { visibleNavigation } from './navigation';
+import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
 
 interface Props {
   mobile: boolean;
@@ -22,8 +24,6 @@ const iconButton = { border: 1, borderColor: 'divider', borderRadius: '8px', wid
 
 export function Header({ mobile, sidebarCollapsed, selected, onSelect, version, onOpenNavigation }: Props) {
   const { user, signOut } = useAuth();
-  const { pathname } = useLocation();
-  const destination = activeDestination(pathname);
   const [panel, setPanel] = useState<'search' | 'help'>();
   const [query, setQuery] = useState('');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -73,9 +73,8 @@ export function Header({ mobile, sidebarCollapsed, selected, onSelect, version, 
             </Box>
             {!mobile && <Box component="kbd" sx={{ ml: 2, borderRadius: '4px', px: 2, bgcolor: 'background.default' }}>⌘K</Box>}
           </Button>
-          {destination && !mobile && <Typography variant="caption" color="text.secondary">
-            {destination.group} / <Box component="strong" color="text.primary">{destination.label}</Box>
-          </Typography>}
+          {mobile && <ThemeToggle sx={iconButton} />}
+          {!mobile && <WorkspaceBreadcrumbs platform={platform} compact />}
         </Stack>
         <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2, maxWidth: '100%' }}>
           {platform ? <OrganizationSwitcher selected={selected} onSelect={onSelect} version={version} />
@@ -89,9 +88,10 @@ export function Header({ mobile, sidebarCollapsed, selected, onSelect, version, 
           <Tooltip title="Help & Reference"><IconButton aria-label="Open platform guide" onClick={() => setPanel('help')} sx={iconButton}>
             <AdminIcon name="help" />
           </IconButton></Tooltip>
+          {!mobile && <ThemeToggle sx={iconButton} />}
           <ButtonBase onClick={(event) => setAnchor(event.currentTarget)} aria-label={'Open ' + role + ' account menu'}
             aria-expanded={Boolean(anchor)} sx={{ borderLeft: 1, borderColor: 'divider', pl: 3, gap: 2, textAlign: 'left' }}>
-            <Chip label="● Standard" size="small" sx={{ bgcolor: '#E6F5EC', color: '#14703A', display: { xs: 'none', sm: 'inline-flex' } }} />
+            <Chip label="● Standard" size="small" sx={{ bgcolor: 'workspace.positiveSurface', color: 'workspace.positiveText', display: { xs: 'none', sm: 'inline-flex' } }} />
             <Stack>
               <Typography variant="body2" sx={{ fontWeight: 650 }}>{user.name}</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

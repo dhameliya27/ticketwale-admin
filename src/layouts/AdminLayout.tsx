@@ -1,11 +1,13 @@
-import { Box, useMediaQuery } from '@mui/material';
+import { Box, Stack, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { WEBSITE_ROLES, WEBSITE_ROLE_LABELS } from '../constants/roles';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import type { Organization } from '../features/auth/types';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
+import { activeDestination } from './navigation';
+import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
 
 export interface AdminScope {
   label: string;
@@ -16,6 +18,7 @@ export interface AdminScope {
 
 export function AdminLayout() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const mobile = useMediaQuery('(max-width:1024px)');
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('tw_sidebar_collapsed') === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -23,6 +26,8 @@ export function AdminLayout() {
   const [version, setVersion] = useState(0);
   if (!user) return null;
   const platform = user.role === WEBSITE_ROLES.SUPER_ADMIN;
+  const destination = activeDestination(pathname, platform);
+  const showPageBreadcrumb = destination && (mobile || 'pageBreadcrumb' in destination.item);
   const label = platform ? selected?.name ?? 'All Organizations' : user.organization.name;
 
   function toggleSidebar() {
@@ -38,7 +43,10 @@ export function AdminLayout() {
         <Header mobile={mobile} sidebarCollapsed={collapsed} selected={selected} onSelect={setSelected} version={version}
           onOpenNavigation={() => setMobileOpen(true)} />
         <Box component="main" sx={{ p: { xs: 4, md: 6 }, minWidth: 0 }}>
-          <Outlet context={{ label, selected, setSelected, refreshOrganizations: () => setVersion((value) => value + 1) } satisfies AdminScope} />
+          <Stack spacing={5}>
+            {showPageBreadcrumb && <WorkspaceBreadcrumbs platform={platform} />}
+            <Outlet context={{ label, selected, setSelected, refreshOrganizations: () => setVersion((value) => value + 1) } satisfies AdminScope} />
+          </Stack>
         </Box>
       </Box>
     </Box>

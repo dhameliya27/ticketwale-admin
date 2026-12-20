@@ -72,7 +72,6 @@ export function DashboardPage() {
 
   return (
     <Stack spacing={5}>
-      <Typography variant="caption" color="text.secondary">Overview　›　Main Dashboard</Typography>
       <PageHeader title="Main Dashboard" description={platform
         ? 'Executive platform overview and operational snapshot across Ticketwale.' : 'Operational overview for your organization.'}
         actions={<>
@@ -116,12 +115,12 @@ export function DashboardPage() {
               </ButtonGroup>
             </Stack>
             {table ? <EmptyTable title="Performance over time" columns={['Period', metric]} message="Trend data unavailable." />
-              : <Box sx={{ minHeight: 300, display: 'grid', placeItems: 'center', textAlign: 'center', color: 'text.secondary',
-                backgroundImage: 'repeating-linear-gradient(to bottom, transparent, transparent 59px, #EEF1EF 59px, #EEF1EF 60px)' }}>
+              : <Box sx={(theme) => ({ minHeight: 300, display: 'grid', placeItems: 'center', textAlign: 'center', color: 'text.secondary',
+                backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0 59px, ' + theme.vars.palette.workspace.subtle + ' 59px 60px)' })}>
                 <Typography variant="body2" sx={{ bgcolor: 'background.paper', p: 3 }}>{metric} trend data unavailable</Typography>
               </Box>}
             <Grid container spacing={3}>{['Series Total', 'Average / Period', 'Peak Period'].map((title) => <Grid key={title} size={4}>
-              <Stack sx={{ p: 3, bgcolor: '#EEF1EF', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
+              <Stack sx={{ p: 3, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
             </Grid>)}</Grid>
           </Panel>
         </Grid>
@@ -132,7 +131,7 @@ export function DashboardPage() {
             </Panel>
             <Panel title="Today's Check-ins" link="/gate-operations" action="Gate Ops">
               <Grid container spacing={2}>{['Checked In', 'Check-in Rate', 'Remaining'].map((title) => <Grid key={title} size={4}>
-                <Stack sx={{ p: 2, bgcolor: '#EEF1EF', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
+                <Stack sx={{ p: 2, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
               </Grid>)}</Grid>
             </Panel>
           </Stack>

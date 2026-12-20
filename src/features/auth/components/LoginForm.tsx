@@ -8,7 +8,7 @@ import { LoginIcon } from './LoginIcons';
 const inputStyles = {
   '& .MuiOutlinedInput-root': { height: 42, borderRadius: '8px', fontSize: '0.875rem' },
   '& .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' },
-  '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#5B7718' },
+  '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'workspace.focus' },
   '& .MuiInputBase-input::placeholder': { color: 'text.secondary', opacity: 0.85 },
 };
 
@@ -16,6 +16,7 @@ export function LoginForm() {
   const { signIn, sessionError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<ReturnType<typeof getLoginErrors>>({});
   const [errorMessage, setErrorMessage] = useState('');
@@ -26,7 +27,7 @@ export function LoginForm() {
     event.preventDefault();
     if (pending.current) return;
 
-    const credentials = { email: email.trim(), password };
+    const credentials = { email: email.trim(), password, rememberMe };
     const nextErrors = getLoginErrors(credentials);
     setErrors(nextErrors);
     setErrorMessage('');
@@ -108,9 +109,9 @@ export function LoginForm() {
           />
         </Stack>
         <FormControlLabel
-          control={<Checkbox size="small" disabled />}
+          control={<Checkbox size="small" name="rememberMe" checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)} />}
           label="Remember me"
-          title="This workspace uses a fixed session lifetime."
           sx={{ '& .MuiFormControlLabel-label': { fontSize: '0.875rem' }, '& .MuiCheckbox-root': { py: 0 } }}
         />
         <Stack spacing={2}>

@@ -1,7 +1,7 @@
 import type { Credentials } from '../types';
 
-export function getLoginErrors({ email, password }: Credentials) {
-  const errors: Partial<Record<keyof Credentials, string>> = {};
+export function getLoginErrors({ email, password }: Pick<Credentials, 'email' | 'password'>) {
+  const errors: Partial<Record<'email' | 'password', string>> = {};
   if (!email) {
     errors.email = 'Email address is required.';
   } else if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

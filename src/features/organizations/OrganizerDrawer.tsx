@@ -1,6 +1,7 @@
 import { Alert, Button, FormLabel, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useId, useState, type SubmitEvent } from 'react';
 import { RightDrawer } from '../../components/admin/RightDrawer';
+import { WorkspaceBreadcrumbs } from '../../layouts/WorkspaceBreadcrumbs';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { createOrganizer, getOrganizer, updateOrganizer } from '../management/services/managementApi';
 import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerEdit, type OrganizerRow, type OrganizerStatus } from '../management/types';
@@ -115,6 +116,7 @@ export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onVi
           {isCreate ? 'Create Organizer' : 'Save Changes'}
         </Button>
       </>}>
+      {isView && panel && <WorkspaceBreadcrumbs platform={platform} detail={title} />}
       {!isCreate && loading && <LinearProgress aria-label="Loading organization" />}
       {!isCreate && error && <Alert severity="error" action={<Button onClick={refresh}>Retry</Button>}>{error}</Alert>}
       {isView && data && <Stack component="dl" spacing={3} sx={{ m: 0 }}>

@@ -5,7 +5,7 @@ import { PageHeader } from "../components/admin/PageHeader";
 import { WEBSITE_ROLES } from "../constants/roles";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import { AdminLayout } from "../layouts/AdminLayout";
-import { navigation, type NavigationItem } from "../layouts/navigation";
+import { dashboardPath, navigation, organizationsPath, usersPath, type NavigationItem } from "../layouts/navigation";
 import { LoginPage } from "../pages/auth/Login";
 import { ProtectedRoute } from "./ProtectedRoute";
 
@@ -24,9 +24,11 @@ const UsersPage = lazy(() =>
     default: module.UsersPage,
   })),
 );
+const EventsPage = lazy(() => import("../features/events/EventsPage").then(({ EventsPage }) => ({ default: EventsPage })));
+const CategoriesPage = lazy(() => import("../features/events/CategoriesPage").then(({ CategoriesPage }) => ({ default: CategoriesPage })));
 const pendingPages = navigation
   .flatMap<NavigationItem>(({ items }) => items)
-  .filter(({ path }) => path !== "/dashboard" && path !== "/organizations");
+  .filter(({ path }) => ![dashboardPath, organizationsPath, usersPath, "/events", "/master/event-categories"].includes(path));
 
 function ModuleTitle({
   title,
@@ -51,7 +53,7 @@ export function AppRoutes() {
         <Route element={<AdminLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route
-            path="dashboard"
+            path={dashboardPath.slice(1)}
             element={
               <Suspense fallback={<LinearProgress />}>
                 <DashboardPage />
@@ -59,7 +61,7 @@ export function AppRoutes() {
             }
           />
           <Route
-            path="organizations/:id?"
+            path={organizationsPath.slice(1) + "/:id?"}
             element={
               <Suspense fallback={<LinearProgress />}>
                 <OrganizationsPage />
@@ -67,13 +69,15 @@ export function AppRoutes() {
             }
           />
           <Route
-            path="users"
+            path={usersPath.slice(1)}
             element={
               <Suspense fallback={<LinearProgress />}>
                 <UsersPage />
               </Suspense>
             }
           />
+          <Route path="events" element={<Suspense fallback={<LinearProgress />}><EventsPage /></Suspense>} />
+          <Route path="master/event-categories" element={<Suspense fallback={<LinearProgress />}><CategoriesPage /></Suspense>} />
           {pendingPages.map((page) => (
             <Route
               key={page.path}

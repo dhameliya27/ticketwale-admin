@@ -18,11 +18,11 @@ export function RightDrawer({ open = true, title, description, onClose, children
   return (
     <Drawer anchor="right" open={open} onClose={busy ? undefined : onClose} transitionDuration={{ enter: 225, exit: 180 }}
       slotProps={{
-        backdrop: { sx: { bgcolor: 'rgba(24,32,26,.45)' } },
+        backdrop: { sx: { bgcolor: 'workspace.backdrop' } },
         paper: {
           role: 'dialog', 'aria-modal': true, 'aria-labelledby': titleId, 'aria-describedby': description ? descriptionId : undefined,
           sx: { width: 'min(520px, 100vw)', maxHeight: '100dvh', overflow: 'hidden', borderRadius: { xs: 0, sm: '16px 0 0 16px' },
-            boxShadow: '0 1px 2px #1018140f, 0 4px 12px #1018140f' },
+            boxShadow: 4 },
         },
       }}>
       <Stack direction="row" sx={{ px: 6, pt: 5, pb: 4, alignItems: 'flex-start', justifyContent: 'space-between',

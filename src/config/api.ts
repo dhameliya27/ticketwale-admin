@@ -1,4 +1,5 @@
 export const websiteApiPath = '/api/v1';
+export const uploadApiPath = '/api/uploads';
 export const authApiPath = websiteApiPath + '/auth';
 export const backendOriginKey = 'VITE_API_BASE_URL';
 

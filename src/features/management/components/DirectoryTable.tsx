@@ -20,10 +20,11 @@ interface Props {
   toolbar?: ReactNode;
   cards?: ReactNode;
   compact?: boolean;
+  minWidth?: number;
 }
 
 export function DirectoryTable({
-  label, columns, children, loading, error, empty, total, page, pageSize, onPage, onPageSize, onRetry, toolbar, cards, compact,
+  label, columns, children, loading, error, empty, total, page, pageSize, onPage, onPageSize, onRetry, toolbar, cards, compact, minWidth,
 }: Props) {
   return (
     <Paper elevation={0} variant="outlined" sx={{ p: toolbar ? 5 : 0 }}>
@@ -33,7 +34,7 @@ export function DirectoryTable({
       )}
       {toolbar}
       {cards ?? <TableContainer>
-        <Table aria-label={label} size={compact || !toolbar ? 'small' : 'medium'} sx={{ minWidth: columns.length * 128 }}>
+        <Table aria-label={label} size={compact || !toolbar ? 'small' : 'medium'} sx={{ minWidth: minWidth ?? columns.length * 128 }}>
           <TableHead sx={{ bgcolor: toolbar ? 'transparent' : 'background.default' }}>
             <TableRow>{columns.map((heading) => <TableCell key={heading} sx={{ fontWeight: 650 }}>{heading}</TableCell>)}</TableRow>
           </TableHead>

@@ -1,15 +1,20 @@
+export const dashboardPath = '/dashboard';
+export const organizationsPath = '/organizations';
+export const usersPath = '/users';
+
 export const navigation = [
-  { group: 'Overview', items: [
-    { path: '/dashboard', label: 'Main Dashboard', icon: 'dashboard' },
+  { group: 'Overview', landing: dashboardPath, items: [
+    { path: dashboardPath, label: 'Main Dashboard', icon: 'dashboard', pageBreadcrumb: true },
     { path: '/live-activity', label: 'Live Activity', icon: 'activity' },
     { path: '/alerts', label: 'Alerts Center', icon: 'shield' },
   ] },
   { group: 'Business', items: [
-    { path: '/organizations', label: 'Organizations', icon: 'building' },
+    { path: organizationsPath, label: 'Organizations', icon: 'building', pageBreadcrumb: true },
     { path: '/events', label: 'Events', icon: 'calendar' },
     { path: '/customers', label: 'Customers', icon: 'users' },
     { path: '/bookings', label: 'Bookings & Orders', icon: 'receipt' },
     { path: '/tickets', label: 'Tickets & Inventory', icon: 'ticket' },
+    { path: usersPath, label: 'Users', icon: 'users', parentPath: organizationsPath, sidebar: false },
   ] },
   { group: 'Finance', items: [
     { path: '/financial-management', label: 'Financial Management', icon: 'wallet' },
@@ -25,21 +30,27 @@ export const navigation = [
     { path: '/reports', label: 'Reports & Exports', icon: 'file' },
   ] },
   { group: 'Administration', items: [
+    { path: '/master/event-categories', label: 'Event Category', icon: 'ticket', platform: true, parent: 'Master' },
     { path: '/roles-permissions', label: 'Roles & Permissions', icon: 'key', platform: true },
   ] },
 ] as const;
 
 export type NavigationItem = (typeof navigation)[number]['items'][number];
 
+function permitted(item: NavigationItem, platform: boolean) {
+  return platform || !('platform' in item);
+}
+
 export function visibleNavigation(platform: boolean) {
   return navigation.map(({ group, items }) => ({
-    group, items: items.filter((item) => platform || !('platform' in item)),
+    group, items: items.filter((item) => permitted(item, platform) && !('sidebar' in item)),
   })).filter(({ items }) => items.length > 0);
 }
 
-export function activeDestination(pathname: string) {
-  for (const { group, items } of navigation) {
-    const item = items.find(({ path }) => pathname === path || pathname.startsWith(path + '/'));
-    if (item) return { group, ...item };
+export function activeDestination(pathname: string, platform: boolean) {
+  for (const section of navigation) {
+    const item = section.items.find((candidate) => permitted(candidate, platform) &&
+      (pathname === candidate.path || pathname.startsWith(candidate.path + '/')));
+    if (item) return { section, item };
   }
 }
