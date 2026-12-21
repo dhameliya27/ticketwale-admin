@@ -1,9 +1,11 @@
-import { Alert, Button, Stack, TableCell, TableRow, TextField, Typography } from '@mui/material';
+import { Alert, Button, Stack, TableCell, TableRow, TextField } from '@mui/material';
 import { useCallback, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import { WEBSITE_ROLES } from '../../../constants/roles';
 import type { AdminScope } from '../../../layouts/AdminLayout';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { AdminIcon } from '../../../components/admin/AdminIcon';
+import { PageHeader } from '../../../components/admin/PageHeader';
 import { DirectoryTable } from '../components/DirectoryTable';
 import { UserDialog } from '../components/UserDialog';
 import { useManagementRequest } from '../hooks/useManagementRequest';
@@ -29,19 +31,18 @@ export function UsersPage() {
 
   return (
     <Stack spacing={4}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3, justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
-        <Stack spacing={1}>
-          <Typography variant="h1">Users</Typography>
-          <Typography color="text.secondary">{label}</Typography>
-        </Stack>
-        <Button variant="contained" onClick={() => { setCreated(false); setCreating(true); }}>Create User</Button>
-      </Stack>
+      <PageHeader title="Users" description={label} actions={
+        <Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => { setCreated(false); setCreating(true); }}>Create User</Button>
+      } />
       {created && <Alert severity="success">User created.</Alert>}
-      <TextField label="Search users" type="search" size="small" value={search} sx={{ maxWidth: 350 }}
-        onChange={(event) => { setSearch(event.target.value); goToPage(0); }} slotProps={{ htmlInput: { maxLength: 100 } }} />
       <DirectoryTable label="Users" columns={['Name', 'Mobile Number', 'Email', 'Organization']}
         loading={loading} error={error} empty={!data?.items.length} total={data?.total ?? -1}
-        page={page} pageSize={pageSize} onPage={goToPage} onPageSize={(value) => { setPageSize(value); goToPage(0); }} onRetry={refresh}>
+        page={page} pageSize={pageSize} onPage={goToPage} onPageSize={(value) => { setPageSize(value); goToPage(0); }} onRetry={refresh}
+        toolbar={<Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2, justifyContent: 'space-between', mb: 3 }}>
+          <TextField label="Search users" type="search" size="small" value={search} sx={{ width: { xs: '100%', sm: 300 } }}
+            onChange={(event) => { setSearch(event.target.value); goToPage(0); }} slotProps={{ htmlInput: { maxLength: 100 } }} />
+          <Button variant="outlined" color="secondary" startIcon={<AdminIcon name="refresh" />} onClick={refresh}>Refresh</Button>
+        </Stack>}>
         {data?.items.map((row) => (
           <TableRow key={row.id} hover>
             <TableCell component="th" scope="row">{row.name}</TableCell>

@@ -14,9 +14,10 @@ export function LoginPage() {
   return (
     <Box
       component="main"
-      sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', px: 4, py: 'clamp(24px, 5vh, 48px)' }}
+      sx={{ minHeight: '100dvh', display: 'grid', alignItems: { xs: 'start', sm: 'center' }, justifyItems: 'center',
+        px: 4, py: 'clamp(32px, 6vh, 56px)' }}
     >
-      <Stack sx={{ width: '100%', maxWidth: 400, alignItems: 'center', gap: { xs: 5, sm: 6 } }}>
+      <Stack sx={{ width: '100%', maxWidth: 440, alignItems: 'center', gap: { xs: 5, sm: 6 } }}>
         <Stack component="header" spacing={4} sx={{ alignItems: 'center', textAlign: 'center' }}>
           <Box component="img" src={mode === 'dark' ? lightLogo : darkLogo} alt="Ticketwale"
             sx={{ height: 32, maxWidth: 180, objectFit: 'contain' }} />

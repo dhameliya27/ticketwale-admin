@@ -1,7 +1,6 @@
 import { LinearProgress } from "@mui/material";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { PageHeader } from "../components/admin/PageHeader";
 import { WEBSITE_ROLES } from "../constants/roles";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import { AdminLayout } from "../layouts/AdminLayout";
@@ -14,11 +13,16 @@ const DashboardPage = lazy(() =>
     default: module.DashboardPage,
   })),
 );
-const OrganizationsPage = lazy(() =>
-  import("../features/organizations/OrganizationsPage").then((module) => ({
-    default: module.OrganizationsPage,
-  })),
-);
+const OrganizationsPage = lazy(() => import("../features/workspace/DetailPages").then((m) => ({ default: m.OrganizationsWorkspace })));
+const EventDetails = lazy(() => import("../features/workspace/DetailPages").then((m) => ({ default: m.EventDetailsPage })));
+const BookingDetails = lazy(() => import("../features/workspace/DetailPages").then((m) => ({ default: m.BookingDetailsPage })));
+const CustomerDetails = lazy(() => import("../features/workspace/DetailPages").then((m) => ({ default: m.CustomerDetailsPage })));
+const BookingsPage = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.BookingsPage })));
+const CustomersPage = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.CustomersPage })));
+const InventoryPage = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.InventoryPage })));
+const GatesPage = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.GatesPage })));
+const AnalyticsPage = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.AnalyticsPage })));
+const UnavailableModule = lazy(() => import("../features/workspace/WorkspacePages").then((m) => ({ default: m.UnavailableModule })));
 const UsersPage = lazy(() =>
   import("../features/management/pages/UsersPage").then((module) => ({
     default: module.UsersPage,
@@ -26,9 +30,15 @@ const UsersPage = lazy(() =>
 );
 const EventsPage = lazy(() => import("../features/events/EventsPage").then(({ EventsPage }) => ({ default: EventsPage })));
 const CategoriesPage = lazy(() => import("../features/events/CategoriesPage").then(({ CategoriesPage }) => ({ default: CategoriesPage })));
+const workspaceRoutes = [
+  ["events/:id", EventDetails], ["bookings", BookingsPage], ["bookings/:id", BookingDetails],
+  ["customers", CustomersPage], ["customers/:id", CustomerDetails], ["tickets", InventoryPage],
+  ["gate-operations", GatesPage], ["platform-analytics", AnalyticsPage],
+] as const;
 const pendingPages = navigation
   .flatMap<NavigationItem>(({ items }) => items)
-  .filter(({ path }) => ![dashboardPath, organizationsPath, usersPath, "/events", "/master/event-categories"].includes(path));
+  .filter(({ path }) => ![dashboardPath, organizationsPath, usersPath, "/events", "/master/event-categories",
+    ...workspaceRoutes.map(([route]) => "/" + route)].includes(path));
 
 function ModuleTitle({
   title,
@@ -39,7 +49,7 @@ function ModuleTitle({
 }) {
   const { user } = useAuth();
   return !platform || user?.role === WEBSITE_ROLES.SUPER_ADMIN ? (
-    <PageHeader title={title} />
+    <Suspense fallback={<LinearProgress />}><UnavailableModule title={title} /></Suspense>
   ) : (
     <Navigate to="/dashboard" replace />
   );
@@ -78,6 +88,9 @@ export function AppRoutes() {
           />
           <Route path="events" element={<Suspense fallback={<LinearProgress />}><EventsPage /></Suspense>} />
           <Route path="master/event-categories" element={<Suspense fallback={<LinearProgress />}><CategoriesPage /></Suspense>} />
+          {workspaceRoutes.map(([path, Component]) => (
+            <Route key={path} path={path} element={<Suspense fallback={<LinearProgress />}><Component /></Suspense>} />
+          ))}
           {pendingPages.map((page) => (
             <Route
               key={page.path}

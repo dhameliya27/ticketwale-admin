@@ -1,6 +1,6 @@
 import { websiteApiPath } from '../../../config/api';
 import { request } from '../../../services/apiClient';
-import type { DirectoryPage, DirectoryQuery, OrganizerDirectory, OrganizerEdit, OrganizerInput, OrganizerQuery, OrganizerRow,
+import type { DirectoryPage, DirectoryQuery, OrganizerDeletePreview, OrganizerDirectory, OrganizerEdit, OrganizerInput, OrganizerQuery, OrganizerRow,
   OrganizerStatus, UserInput, UserRow } from '../types';
 
 function list<T>(path: string, query: OrganizerQuery, signal: AbortSignal) {
@@ -10,7 +10,7 @@ function list<T>(path: string, query: OrganizerQuery, signal: AbortSignal) {
   return request<T>(websiteApiPath + path + '?' + params, { signal });
 }
 
-function mutate<T>(path: string, method: 'POST' | 'PATCH', body: object) {
+function mutate<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', body: object) {
   return request<T>(websiteApiPath + path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -22,9 +22,21 @@ export const listOrganizers = (query: OrganizerQuery, signal: AbortSignal) => li
 export const listUsers = (query: DirectoryQuery, signal: AbortSignal) => list<DirectoryPage<UserRow>>('/users', query, signal);
 export const getOrganizer = (id: string, signal: AbortSignal) =>
   request<OrganizerRow>(websiteApiPath + '/organizers/' + encodeURIComponent(id), { signal });
-export const createOrganizer = (body: OrganizerInput) => mutate<OrganizerRow>('/organizers', 'POST', body);
+function saveOrganizer(path: string, method: 'POST' | 'PATCH', body: OrganizerEdit, logo?: File) {
+  if (!logo) return mutate<OrganizerRow>(path, method, body);
+  const form = new FormData();
+  form.append('organizer', JSON.stringify(body));
+  form.append('logo', logo);
+  return request<OrganizerRow>(websiteApiPath + path, { method, body: form });
+}
+
+export const createOrganizer = (body: OrganizerInput, logo?: File) => saveOrganizer('/organizers', 'POST', body, logo);
 export const createUser = (body: UserInput) => mutate<UserRow>('/users', 'POST', body);
-export const updateOrganizer = (id: string, body: OrganizerEdit) =>
-  mutate<OrganizerRow>('/organizers/' + encodeURIComponent(id), 'PATCH', body);
+export const updateOrganizer = (id: string, body: OrganizerEdit, logo?: File) =>
+  saveOrganizer('/organizers/' + encodeURIComponent(id), 'PATCH', body, logo);
+export const getOrganizerDeletePreview = (id: string, signal: AbortSignal) =>
+  request<OrganizerDeletePreview>(websiteApiPath + '/organizers/' + encodeURIComponent(id) + '/delete-preview', { signal });
+export const deleteOrganizer = (id: string, confirmation: string, previewRef: string) =>
+  mutate<{ id: string }>('/organizers/' + encodeURIComponent(id), 'DELETE', { confirmation, previewRef });
 export const updateOrganizerStatus = (id: string, status: OrganizerStatus) =>
   mutate<OrganizerRow>('/organizers/' + encodeURIComponent(id) + '/status', 'PATCH', { status });

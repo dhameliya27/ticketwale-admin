@@ -1,12 +1,24 @@
 import { Alert, Button, FormLabel, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useCallback, useId, useState, type SubmitEvent } from 'react';
+import { useCallback, useId, useRef, useState, type SubmitEvent } from 'react';
 import { RightDrawer } from '../../components/admin/RightDrawer';
 import { WorkspaceBreadcrumbs } from '../../layouts/WorkspaceBreadcrumbs';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { createOrganizer, getOrganizer, updateOrganizer } from '../management/services/managementApi';
 import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerEdit, type OrganizerRow, type OrganizerStatus } from '../management/types';
+import { OrganizerLogo, OrganizerLogoInput } from './OrganizerLogo';
 
 export type OrganizerPanel = { mode: 'create' } | { mode: 'view' | 'edit'; id: string };
+type TextFieldName = 'contact_person' | 'contact_email' | 'contact_phone' | 'password' | 'eventName' | 't_c' | 'notes';
+const fields: { name: TextFieldName; label: string; type?: string; minLength?: number; maxLength: number;
+  pattern?: string; multiline?: boolean; required?: boolean }[] = [
+  { name: 'contact_person', label: 'Contact Person', minLength: 3, maxLength: 100, required: true },
+  { name: 'contact_email', label: 'Contact Email', type: 'email', maxLength: 100, required: true },
+  { name: 'contact_phone', label: 'Contact Phone', type: 'tel', maxLength: 10, pattern: '[0-9]{10}', required: true },
+  { name: 'password', label: 'Password', type: 'password', minLength: 8, maxLength: 72, required: true },
+  { name: 'eventName', label: 'Event Name', maxLength: 150, required: true },
+  { name: 't_c', label: 'Terms & Conditions', maxLength: 4000, multiline: true },
+  { name: 'notes', label: 'Notes', maxLength: 4000, multiline: true },
+];
 
 function OrganizerForm({ current, form, onSave, onBusy }: {
   current?: OrganizerRow; form: string; onSave: (item: OrganizerRow) => void; onBusy: (busy: boolean) => void;
@@ -14,17 +26,29 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
   const getError = useManagementError();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [logo, setLogo] = useState<File>();
+  const [removeLogo, setRemoveLogo] = useState(false);
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
-    const fields = new FormData(event.currentTarget);
-    const value = (name: string) => String(fields.get(name) ?? '');
+    if (pending.current) return;
+    const formData = new FormData(event.currentTarget);
+    const value = (name: string) => String(formData.get(name) ?? '');
     const password = value('password');
     const input = {
-      name: value('name'), email: value('email'), phone: value('phone'),
+      contact_person: value('contact_person'),
+      contact_email: value('contact_email'),
+      contact_phone: value('contact_phone'),
       eventName: value('eventName'), status: value('status') as OrganizerStatus,
+      t_c: value('t_c'), notes: value('notes'),
     };
+    if ((!current || input.contact_phone !== current.contact_phone) && !/^\d{10}$/.test(input.contact_phone.trim())) {
+      setError('Contact phone must contain exactly 10 digits.');
+      return;
+    }
+    const logoChange = removeLogo && !logo && current?.logo ? { logo: null } : {};
+    pending.current = true;
     setBusy(true);
     onBusy(true);
     setError('');
@@ -32,25 +56,25 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
       let saved;
       if (current) {
         const changes: OrganizerEdit = {
-          ...(input.name !== current.name ? { name: input.name } : {}),
-          ...(input.email !== current.email ? { email: input.email } : {}),
-          ...(input.phone !== current.phone ? { phone: input.phone } : {}),
-          ...(input.eventName !== (current.eventName ?? '') ? { eventName: input.eventName } : {}),
-          ...(input.status !== current.status ? { status: input.status } : {}),
+          ...Object.fromEntries(Object.entries(input).filter(([name, value]) => value !== (current[name as keyof typeof input] ?? ''))),
           ...(password ? { password } : {}),
+          ...logoChange,
         };
-        if (!Object.keys(changes).length) {
+        if (!Object.keys(changes).length && !logo && current.contactSyncPending) {
+          changes.contact_email = current.contact_email;
+        } else if (!Object.keys(changes).length && !logo) {
           setError('Change at least one field.');
           return;
         }
-        saved = await updateOrganizer(current.id, changes);
+        saved = await updateOrganizer(current.id, changes, logo);
       } else {
-        saved = await createOrganizer({ ...input, password });
+        saved = await createOrganizer({ ...input, password }, logo);
       }
       onSave(saved);
     } catch (cause) {
       setError(getError(cause));
     } finally {
+      pending.current = false;
       setBusy(false);
       onBusy(false);
     }
@@ -59,23 +83,25 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
   return (
     <Stack id={form} component="form" onSubmit={save} spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
-      {[
-        { name: 'name', label: 'Name', type: 'text', value: current?.name, minLength: 3, maxLength: 50 },
-        { name: 'email', label: 'Email', type: 'email', value: current?.email, maxLength: 100 },
-        { name: 'phone', label: 'Mobile Number', type: 'tel', value: current?.phone, maxLength: 10, pattern: '[0-9]{10}' },
-        { name: 'password', label: current ? 'New Password (optional)' : 'Password', type: 'password', minLength: 8, maxLength: 72 },
-        { name: 'eventName', label: 'Event Name', type: 'text', value: current?.eventName, maxLength: 150 },
-      ].map(({ name, label, type, value, minLength, maxLength, pattern }) => (
+      {current?.contactSyncPending && <Alert severity="warning">A previous contact update is pending. Save Changes to retry it.</Alert>}
+      <OrganizerLogoInput reference={current?.logo} file={logo} removed={removeLogo}
+        onChange={(file, removed) => { setLogo(file); setRemoveLogo(removed); }} />
+      {fields.map(({ name, label, type, minLength, maxLength, pattern, multiline, required }) => (
         <Stack key={name} spacing={1}>
-          <FormLabel htmlFor={form + name} sx={{ color: 'text.primary', fontSize: 14, fontWeight: 650 }}>{label}</FormLabel>
-          <TextField id={form + name} name={name} required={!current} type={current && type === 'email' ? 'text' : type} size="small"
-            defaultValue={value ?? ''} autoComplete={name === 'password' ? 'new-password' : 'off'}
-            slotProps={{ htmlInput: { minLength, maxLength, pattern: current ? undefined : pattern } }} />
+          <FormLabel htmlFor={form + name} sx={{ color: 'text.primary', fontSize: 14, fontWeight: 650 }}>
+            {label}{current && name === 'password' ? ' (optional)' : ''}
+          </FormLabel>
+          <TextField id={form + name} name={name} required={!current && required}
+            type={current && type === 'email' ? 'text' : type} size="small"
+            defaultValue={name === 'password' ? '' : current?.[name] ?? ''} disabled={busy}
+            multiline={multiline} minRows={multiline ? 3 : undefined}
+            autoComplete={name === 'password' ? 'new-password' : 'off'}
+            slotProps={{ htmlInput: { minLength, maxLength, pattern: current ? undefined : pattern, inputMode: type === 'email' ? 'email' : undefined } }} />
         </Stack>
       ))}
       <Stack spacing={1}>
         <FormLabel id={form + 'status-label'} sx={{ color: 'text.primary', fontSize: 14, fontWeight: 650 }}>Status</FormLabel>
-        <TextField select name="status" defaultValue={current?.status ?? ORGANIZER_STATUS.ACTIVE} size="small"
+        <TextField select name="status" defaultValue={current?.status ?? ORGANIZER_STATUS.ACTIVE} size="small" disabled={busy}
           slotProps={{ select: { labelId: form + 'status-label' } }}>
           {Object.entries(STATUS_LABELS).map(([value, name]) => <MenuItem key={value} value={value}>{name}</MenuItem>)}
         </TextField>
@@ -84,9 +110,10 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
   );
 }
 
-export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onViewUsers }: {
+export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onViewUsers, onDelete }: {
   panel: OrganizerPanel | null; platform: boolean; onClose: () => void; onSave: (item: OrganizerRow) => void;
   onEdit: (id: string) => void; onViewUsers: (item: OrganizerRow) => void;
+  onDelete: (id: string) => void;
 }) {
   const form = useId();
   const [lastPanel, setLastPanel] = useState<OrganizerPanel | null>(panel);
@@ -109,6 +136,7 @@ export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onVi
       footer={isView ? <>
         <Button variant="outlined" color="secondary" onClick={onClose}>Close</Button>
         {data && <Button onClick={() => onViewUsers(data)}>View users</Button>}
+        {platform && data && <Button color="error" onClick={() => onDelete(data.id)}>Delete Organizer</Button>}
         {platform && data && <Button variant="contained" onClick={() => onEdit(data.id)}>Edit Organizer</Button>}
       </> : <>
         <Button variant="outlined" color="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
@@ -120,12 +148,15 @@ export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onVi
       {!isCreate && loading && <LinearProgress aria-label="Loading organization" />}
       {!isCreate && error && <Alert severity="error" action={<Button onClick={refresh}>Retry</Button>}>{error}</Alert>}
       {isView && data && <Stack component="dl" spacing={3} sx={{ m: 0 }}>
+        <OrganizerLogo reference={data.logo} alt={data.organizationName + ' logo'} />
         {[
-          ['Organization', data.organizationName], ['Name', data.name], ['Mobile Number', data.phone],
-          ['Email', data.email], ['Event Name', data.eventName ?? '—'], ['Status', STATUS_LABELS[data.status]],
+          ['Organization', data.organizationName], ['Contact Person', data.contact_person],
+          ['Contact Email', data.contact_email], ['Contact Phone', data.contact_phone],
+          ['Event Name', data.eventName ?? '—'], ['Terms & Conditions', data.t_c || '—'],
+          ['Notes', data.notes || '—'], ['Status', STATUS_LABELS[data.status]],
         ].map(([label, value]) => <Stack key={label} sx={{ p: 3, bgcolor: 'background.default', borderRadius: '8px' }}>
           <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
-          <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere', fontWeight: 600 }}>{value}</Typography>
+          <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', fontWeight: 600 }}>{value}</Typography>
         </Stack>)}
       </Stack>}
       {(isCreate || (mode === 'edit' && data)) && <OrganizerForm key={isCreate ? 'create' : id}

@@ -26,7 +26,7 @@ export const navigation = [
     { path: '/notifications', label: 'Notifications', icon: 'bell', platform: true },
   ] },
   { group: 'Insights', items: [
-    { path: '/platform-analytics', label: 'Platform Analytics', icon: 'chart' },
+    { path: '/platform-analytics', label: 'Platform Analytics', icon: 'chart', platform: true },
     { path: '/reports', label: 'Reports & Exports', icon: 'file' },
   ] },
   { group: 'Administration', items: [

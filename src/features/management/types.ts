@@ -20,9 +20,35 @@ export interface AccountFields {
   password: string;
 }
 
-export interface OrganizerInput extends AccountFields {
+export interface OrganizerProfileFields {
+  logo?: string | null;
+  t_c?: string | null;
+  notes?: string | null;
+}
+
+export interface OrganizerContactFields {
+  contact_person: string;
+  contact_email: string;
+  contact_phone: string;
+}
+
+export interface OrganizerInput extends OrganizerContactFields, OrganizerProfileFields {
+  password: string;
   eventName: string;
   status: OrganizerStatus;
+}
+
+export interface OrganizerDeletePreview {
+  organizationName: string;
+  previewRef: string;
+  blockers: string[];
+  canDelete: boolean;
+  truncated: boolean;
+  phase: 'review' | 'checking' | 'approved' | 'files';
+  deleted: { label: string; count: number }[];
+  retained: { label: string; count: number }[];
+  special: { label: string; count: number }[];
+  uploads: number;
 }
 
 export interface UserInput extends AccountFields {
@@ -42,6 +68,7 @@ export interface OrganizerDirectory extends DirectoryPage<OrganizerRow> {
 export interface OrganizerRow extends Omit<OrganizerInput, 'password' | 'eventName'> {
   id: string;
   organizationName: string;
+  contactSyncPending?: boolean;
   eventName: string | null;
   role: typeof WEBSITE_ROLES.ORGANIZER;
 }

@@ -1,7 +1,7 @@
-import { Alert, Avatar, Button, ButtonGroup, Chip, Collapse, Grid, IconButton, Menu, MenuItem, Paper,
+import { Alert, Avatar, Button, Collapse, Grid, IconButton, Link, Menu, MenuItem, Paper,
   Stack, Switch, TableCell, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import { useCallback, useState } from 'react';
-import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
+import { Link as RouterLink, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 import { AdminIcon } from '../../components/admin/AdminIcon';
 import { PageHeader } from '../../components/admin/PageHeader';
 import { SummaryCard } from '../../components/admin/SummaryCard';
@@ -10,23 +10,29 @@ import type { AdminScope } from '../../layouts/AdminLayout';
 import { usersPath } from '../../layouts/navigation';
 import { downloadCsv } from '../../services/downloadCsv';
 import { useAuth } from '../auth/hooks/useAuth';
+import { StatusBadge } from '../../components/admin/StatusBadge';
+import { SegmentedControl } from '../../components/admin/SegmentedControl';
 import { DirectoryTable } from '../management/components/DirectoryTable';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { listOrganizers, updateOrganizerStatus } from '../management/services/managementApi';
 import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerRow, type OrganizerStatus } from '../management/types';
 import { OrganizerDrawer, type OrganizerPanel } from './OrganizerDrawer';
+import { OrganizerDeleteDrawer } from './OrganizerDeleteDrawer';
+import { eventImageUrl } from '../events/api';
 
-const optionalColumns = ['Email', 'Mobile Number', 'Event Name'] as const;
+const optionalColumns = ['Contact Person', 'Contact Email', 'Contact Phone', 'Event Name'] as const;
+const directoryFields = ['contact_person', 'contact_email', 'contact_phone', 'eventName'] as const;
 
-function OrganizationName({ row }: { row: OrganizerRow }) {
+function OrganizationName({ row, list }: { row: OrganizerRow; list: string }) {
   return (
     <Stack direction="row" sx={{ gap: 2, alignItems: 'center' }}>
-      <Avatar variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'workspace.subtle', color: 'text.primary', fontSize: 11 }}>
+      <Avatar variant="rounded" src={eventImageUrl(row.logo ?? null)} slotProps={{ img: { referrerPolicy: 'no-referrer' } }}
+        sx={{ width: 32, height: 32, bgcolor: 'workspace.subtle', color: 'text.primary', fontSize: 11, '& img': { objectFit: 'contain' } }}>
         {row.organizationName.split(/\s+/).slice(0, 2).map((name) => name[0]).join('').toUpperCase()}
       </Avatar>
       <Stack>
-        <Typography variant="body2" component="strong" sx={{ fontWeight: 700 }}>{row.organizationName}</Typography>
-        {row.organizationName !== row.name && <Typography variant="caption" color="text.secondary">{row.name}</Typography>}
+        <Link component={RouterLink} to={'/organizations/' + row.id} state={{ workspaceBack: list }}
+          variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>{row.organizationName}</Link>
       </Stack>
     </Stack>
   );
@@ -39,11 +45,18 @@ export function OrganizationsPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const getError = useManagementError();
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<OrganizerStatus | ''>('');
-  const [pageState, setPageState] = useState({ page: 0, organizationId: selected?.id });
-  const [pageSize, setPageSize] = useState(10);
+  const [query, setQuery] = useState(() => (params.get('q') ?? '').slice(0, 100));
+  const [status, setStatus] = useState<OrganizerStatus | ''>(() => {
+    const value = params.get('status');
+    return value === ORGANIZER_STATUS.ACTIVE || value === ORGANIZER_STATUS.DISABLED ? value : '';
+  });
+  const [pageState, setPageState] = useState(() => {
+    const value = Number(params.get('page'));
+    return { page: Number.isInteger(value) && value >= 0 && value < 100000 ? value : 0, organizationId: selected?.id };
+  });
+  const [pageSize, setPageSize] = useState(() => [10, 25, 50].includes(Number(params.get('size'))) ? Number(params.get('size')) : 10);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cardView, setCardView] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -51,7 +64,10 @@ export function OrganizationsPage() {
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
+  const [notice, setNotice] = useState<{ message: string; error?: boolean } | undefined>(() =>
+    location.state?.organizerDeleted === true ? { message: 'Organizer deleted.' } : undefined);
+  const [deleteId, setDeleteId] = useState<string>();
+  const [deletedId, setDeletedId] = useState<string>();
   const organizationId = selected?.id;
   const page = pageState.organizationId === organizationId ? pageState.page : 0;
   const makeQuery = useCallback((page: number, size: number) => ({
@@ -60,13 +76,18 @@ export function OrganizationsPage() {
   const load = useCallback((signal: AbortSignal) => platform
     ? listOrganizers(makeQuery(page + 1, pageSize), signal) : Promise.resolve(null), [makeQuery, page, pageSize, platform]);
   const { data, error, loading, refresh } = useManagementRequest(load);
-  const panel: OrganizerPanel | null = id ? { id, mode: platform && params.has('edit') ? 'edit' : 'view' }
+  const editId = params.get('edit');
+  const drawerId = id ?? editId ?? params.get('view');
+  const panel: OrganizerPanel | null = drawerId ? { id: drawerId, mode: platform && params.has('edit') ? 'edit' : 'view' }
     : platform && params.has('create') ? { mode: 'create' } : null;
   const goToPage = (next: number) => setPageState({ page: next, organizationId });
-  const closeDrawer = () => navigate('/organizations', { replace: true });
-  const openView = (id: string) => navigate('/organizations/' + id);
-  const openEdit = (id: string) => navigate('/organizations/' + id + '?edit');
-  const rows = data?.items ?? [];
+  const listParams = new URLSearchParams({ q: query, status, page: String(page), size: String(pageSize) });
+  const list = '/organizations?' + listParams;
+  const closeDrawer = () => navigate(list, { replace: true });
+  const openView = (id: string) => navigate(list + '&view=' + id);
+  const openEdit = (id: string) => navigate(list + '&edit=' + id);
+  const rows = data?.items.filter((row) => row.id !== deletedId) ?? [];
+  const summary = loading && deletedId ? undefined : data?.summary;
 
   async function toggle(row: OrganizerRow) {
     setNotice(undefined);
@@ -74,7 +95,7 @@ export function OrganizationsPage() {
     try {
       const saved = await updateOrganizerStatus(row.id,
         row.status === ORGANIZER_STATUS.ACTIVE ? ORGANIZER_STATUS.DISABLED : ORGANIZER_STATUS.ACTIVE);
-      setNotice({ message: saved.name + ' is now ' + STATUS_LABELS[saved.status].toLowerCase() + '.' });
+      setNotice({ message: saved.organizationName + ' is now ' + STATUS_LABELS[saved.status].toLowerCase() + '.' });
       if (status && rows.length === 1 && page > 0) goToPage(page - 1);
     } catch (cause) {
       setNotice({ message: getError(cause), error: true });
@@ -95,8 +116,8 @@ export function OrganizationsPage() {
         items.push(...(await listOrganizers(makeQuery(page, 50), signal)).items);
       }
       downloadCsv('ticketwale-organizations.csv', [
-        ['Organization', 'Name', 'Email', 'Mobile Number', 'Event Name', 'Status'],
-        ...items.map((item) => [item.organizationName, item.name, item.email, item.phone, item.eventName, STATUS_LABELS[item.status]]),
+        ['Organization', ...optionalColumns, 'Status'],
+        ...items.map((item) => [item.organizationName, ...directoryFields.map((field) => item[field]), STATUS_LABELS[item.status]]),
       ]);
     } catch (cause) {
       setNotice({ message: getError(cause), error: true });
@@ -107,26 +128,26 @@ export function OrganizationsPage() {
 
   const rowStatus = (row: OrganizerRow) => (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-      <Chip size="small" label={STATUS_LABELS[row.status]} sx={{ fontWeight: 650, bgcolor: row.status === ORGANIZER_STATUS.ACTIVE
-        ? 'workspace.positiveSurface' : 'workspace.negativeSurface', color: row.status === ORGANIZER_STATUS.ACTIVE
-        ? 'workspace.positiveText' : 'workspace.negativeText' }} />
+      <StatusBadge tone={row.status === ORGANIZER_STATUS.ACTIVE ? 'positive' : 'negative'}>{STATUS_LABELS[row.status]}</StatusBadge>
       <Switch size="small" checked={row.status === ORGANIZER_STATUS.ACTIVE} disabled={Boolean(pending) || loading}
-        onChange={() => void toggle(row)} slotProps={{ input: { 'aria-label': 'Active status for ' + row.name } }} />
+        onChange={() => void toggle(row)} slotProps={{ input: { 'aria-label': 'Active status for ' + row.organizationName } }} />
     </Stack>
   );
   const actions = (row: OrganizerRow) => (
     <Stack direction="row" sx={{ gap: 2 }}>
-      <Tooltip title="View organizer"><IconButton color="secondary" size="small" aria-label={'View ' + row.name} onClick={() => openView(row.id)}>
+      <Tooltip title="View organizer"><IconButton color="secondary" size="small" aria-label={'View ' + row.organizationName} onClick={() => openView(row.id)}>
         <AdminIcon name="eye" />
       </IconButton></Tooltip>
-      <Tooltip title="Edit organizer"><IconButton color="secondary" size="small" aria-label={'Edit ' + row.name} onClick={() => openEdit(row.id)}>
+      <Tooltip title="Edit organizer"><IconButton color="secondary" size="small" aria-label={'Edit ' + row.organizationName} onClick={() => openEdit(row.id)}>
         <AdminIcon name="edit" />
       </IconButton></Tooltip>
+      <Tooltip title="Delete organizer"><IconButton color="error" size="small" aria-label={'Delete ' + row.organizationName}
+        onClick={() => setDeleteId(row.id)}><AdminIcon name="delete" /></IconButton></Tooltip>
     </Stack>
   );
   return (
     <Stack spacing={5}>
-      <PageHeader stacked title="Organizations" description={platform ? 'Manage registered organizations and organizer account access.' : undefined}
+      <PageHeader title="Organizations" description={platform ? 'Manage registered organizations and organizer account access.' : undefined}
         actions={platform ? <>
           <Button variant="outlined" color="secondary" startIcon={<AdminIcon name="refresh" />} onClick={refresh}>Refresh</Button>
           <Button variant="contained" color="secondary" startIcon={<AdminIcon name="download" />} loading={exporting} onClick={() => void exportRows()}>
@@ -137,10 +158,10 @@ export function OrganizationsPage() {
       {notice && <Alert severity={notice.error ? 'error' : 'success'}>{notice.message}</Alert>}
       {platform ? <>
         <Grid container spacing={4}>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Total Organizers" value={data?.summary.total} description="Distinct registered organizers" /></Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Active Organizers" value={data?.summary.active} description="Active website organizer accounts" /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Total Organizers" value={summary?.total} description="Distinct registered organizers" /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Active Organizers" value={summary?.active} description="Active website organizer accounts" /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Organizers Without Events" description="Event data unavailable" /></Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Disabled Organizers" value={data?.summary.disabled} description="Website sign-in disabled" /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Disabled Organizers" value={summary?.disabled} description="Website sign-in disabled" /></Grid>
         </Grid>
         <Stack spacing={2}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
@@ -164,7 +185,7 @@ export function OrganizationsPage() {
           loading={loading} error={error} empty={!rows.length} total={data?.total ?? -1} compact={compact}
           page={page} pageSize={pageSize} onPage={goToPage} onPageSize={(size) => { setPageSize(size); goToPage(0); }} onRetry={refresh}
           toolbar={<Stack direction="row" sx={{ gap: 2, alignItems: 'center', justifyContent: 'space-between', mb: 3, flexWrap: 'wrap' }}>
-            <TextField type="search" label="Search organizers" placeholder="Search organization name, contact, email…" size="small"
+            <TextField type="search" label="Search organizers" placeholder="Search organization, contact, email, or phone…" size="small"
               value={query} onChange={(event) => { setQuery(event.target.value); goToPage(0); }} sx={{ minWidth: { xs: '100%', sm: 300 } }}
               slotProps={{ htmlInput: { maxLength: 100 } }} />
             <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap' }}>
@@ -181,10 +202,8 @@ export function OrganizationsPage() {
                   </MenuItem>)}
                 </Menu>
               </>}
-              <ButtonGroup color="secondary" size="small" aria-label="Organization display">
-                <Button aria-pressed={!cardView} variant={cardView ? 'outlined' : 'contained'} onClick={() => setCardView(false)}>Table</Button>
-                <Button aria-pressed={cardView} variant={cardView ? 'contained' : 'outlined'} onClick={() => setCardView(true)}>Cards</Button>
-              </ButtonGroup>
+              <SegmentedControl label="Organization display" value={cardView ? 'cards' : 'table'}
+                options={([['table', 'Table'], ['cards', 'Cards']] as const)} onChange={(view) => setCardView(view === 'cards')} />
               <Button variant="contained" color="secondary" size="small" loading={exporting}
                 startIcon={<AdminIcon name="download" />} onClick={() => void exportRows()}>Export CSV</Button>
             </Stack>
@@ -193,28 +212,31 @@ export function OrganizationsPage() {
             {!rows.length && !loading && !error && <Grid size={12}><Typography variant="body2">No matching records.</Typography></Grid>}
             {rows.map((row) => <Grid key={row.id} size={{ xs: 12, sm: 6, xl: 4 }}>
               <Stack component={Paper} variant="outlined" spacing={2} sx={{ p: 4, overflowWrap: 'anywhere' }}>
-                <OrganizationName row={row} />
-                <Typography variant="body2">{row.email}</Typography><Typography variant="body2">{row.phone}</Typography>
+                <OrganizationName row={row} list={list} />
+                <Typography variant="body2">{row.contact_person}</Typography>
+                <Typography variant="body2">{row.contact_email}</Typography><Typography variant="body2">{row.contact_phone}</Typography>
                 <Typography variant="caption" color="text.secondary">{row.eventName ?? '—'}</Typography>
                 <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>{rowStatus(row)}{actions(row)}</Stack>
               </Stack>
             </Grid>)}
           </Grid> : undefined}>
           {rows.map((row) => <TableRow key={row.id} hover>
-            <TableCell component="th" scope="row"><OrganizationName row={row} /></TableCell>
-            {!hiddenColumns.includes('Email') && <TableCell sx={{ overflowWrap: 'anywhere' }}>{row.email}</TableCell>}
-            {!hiddenColumns.includes('Mobile Number') && <TableCell>{row.phone}</TableCell>}
-            {!hiddenColumns.includes('Event Name') && <TableCell>{row.eventName ?? '—'}</TableCell>}
+            <TableCell component="th" scope="row"><OrganizationName row={row} list={list} /></TableCell>
+            {optionalColumns.map((column, index) => !hiddenColumns.includes(column) &&
+              <TableCell key={column} sx={{ overflowWrap: 'anywhere' }}>{row[directoryFields[index]] ?? '—'}</TableCell>)}
             <TableCell>{rowStatus(row)}</TableCell><TableCell>{actions(row)}</TableCell>
           </TableRow>)}
         </DirectoryTable>
       </> : user?.role === WEBSITE_ROLES.ORGANIZER && (
         <Stack component={Paper} elevation={0} direction="row" sx={{ p: 5, justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-          <Typography sx={{ fontWeight: 650 }}>{user.organization.name}</Typography>
+          <Link component={RouterLink} to={'/organizations/' + user.organization.id} color="text.primary" sx={{ fontWeight: 650 }}>{user.organization.name}</Link>
           <Button variant="outlined" color="secondary" onClick={() => openView(user.organization.id)}>View organization</Button>
         </Stack>
       )}
-      <OrganizerDrawer panel={panel} platform={platform} onClose={closeDrawer} onEdit={openEdit} onSave={(item) => {
+      <OrganizerDrawer panel={panel} platform={platform} onClose={closeDrawer} onEdit={openEdit} onDelete={(organizerId) => {
+        closeDrawer();
+        setDeleteId(organizerId);
+      }} onSave={(item) => {
         setNotice({ message: panel?.mode === 'create' ? 'Organizer created.' : 'Organizer updated.' });
         if (selected?.id === item.id) setSelected({ id: item.id, name: item.organizationName });
         if (panel?.mode === 'create') { setQuery(''); setStatus(''); setSelected(null); }
@@ -226,6 +248,15 @@ export function OrganizationsPage() {
         if (platform) setSelected({ id: item.id, name: item.organizationName });
         navigate(usersPath);
       }} />
+      {platform && deleteId && <OrganizerDeleteDrawer key={deleteId} id={deleteId} onClose={() => setDeleteId(undefined)} onDeleted={() => {
+        if (selected?.id === deleteId) setSelected(null);
+        setDeletedId(deleteId);
+        setDeleteId(undefined);
+        setNotice({ message: 'Organizer deleted.' });
+        goToPage(0);
+        refreshOrganizations();
+        refresh();
+      }} />}
     </Stack>
   );
 }

@@ -42,10 +42,11 @@ export function WorkspaceBreadcrumbs({ platform, compact = false, detail }: {
   const destination = activeDestination(pathname, platform);
   if (!destination) return null;
   const { section, item } = destination;
+  const pageDetail = detail ?? (pathname.startsWith(item.path + '/') ? 'Details' : undefined);
   const landing = 'landing' in section ? section.landing : undefined;
   const visibleItems = visibleNavigation(platform).find(({ group }) => group === section.group)?.items ?? [];
   const parent = 'parentPath' in item ? visibleItems.find(({ path }) => path === item.parentPath) : undefined;
-  const currentPath = detail ? pathname : item.path;
+  const currentPath = pageDetail ? pathname : item.path;
 
   function link(label: string, path: string, current = false) {
     return <Link component={RouterLink} to={path} underline="none" aria-current={current ? 'page' : undefined}
@@ -63,7 +64,7 @@ export function WorkspaceBreadcrumbs({ platform, compact = false, detail }: {
     {'parent' in item && <SectionCrumb key={pathname + item.parent} label={item.parent}
       items={visibleItems.filter((entry) => 'parent' in entry && entry.parent === item.parent)} currentPath={currentPath} />}
     {parent && link(parent.label, parent.path)}
-    {link(item.label, item.path, !detail)}
-    {detail && <Typography variant="inherit" color="text.primary" aria-current="page">{detail}</Typography>}
+    {link(item.label, item.path, !pageDetail)}
+    {pageDetail && <Typography variant="inherit" color="text.primary" aria-current="page">{pageDetail}</Typography>}
   </Breadcrumbs>;
 }

@@ -1,23 +1,25 @@
 import {
-  Box, Button, ButtonGroup, Grid, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
+  Box, Button, Grid, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import { useCallback, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { AdminIcon } from '../components/admin/AdminIcon';
 import { PageHeader } from '../components/admin/PageHeader';
+import { RightDrawer } from '../components/admin/RightDrawer';
 import { SummaryCard } from '../components/admin/SummaryCard';
 import { WEBSITE_ROLES } from '../constants/roles';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import { useManagementRequest } from '../features/management/hooks/useManagementRequest';
-import { listOrganizers } from '../features/management/services/managementApi';
+import { getWorkspace, type Metrics } from '../features/workspace/api';
+import { MetricsPanel, bookingFigures } from '../features/workspace/MetricsPanel';
 import type { AdminScope } from '../layouts/AdminLayout';
 import { downloadCsv } from '../services/downloadCsv';
 
 const primary = [
-  ['Total Bookings', 'Booking data unavailable', '/bookings', 'Open Bookings'],
-  ['Tickets Sold', 'Ticket data unavailable', '/tickets', 'Open Tickets'],
-  ['Active Events', 'Event data unavailable', '/events', 'Open Events'],
-  ['Gross Merchandise Value', 'Financial data unavailable', '/financial-management', 'Open Finance'],
+  ['Total Bookings', 'bookings', '/bookings', 'Open Bookings'],
+  ['Tickets Sold', 'purchasedUnits', '/bookings?paymentStatus=paid', 'Open Paid Bookings'],
+  ['Active Events', 'published', '/events?status=published', 'Open Events'],
+  ['Gross Merchandise Value', null, '/financial-management', 'Open Finance'],
 ] as const;
 
 function EmptyTable({ title, columns, message }: { title: string; columns: string[]; message: string }) {
@@ -46,99 +48,121 @@ function Panel({ title, link, action, children }: { title: string; link?: string
 export function DashboardPage() {
   const { user } = useAuth();
   const { selected, label } = useOutletContext<AdminScope>();
-  const [metric, setMetric] = useState('GMV');
-  const [table, setTable] = useState(false);
   const platform = user?.role === WEBSITE_ROLES.SUPER_ADMIN;
-  const ownOrganization = user?.role === WEBSITE_ROLES.ORGANIZER ? user.organization : null;
-  const ownOrganizerCount = ownOrganization ? 1 : 0;
   const organizationId = selected?.id;
-  const load = useCallback(async (signal: AbortSignal) => platform
-    ? (await listOrganizers({ q: '', page: 1, pageSize: 1, organizationId }, signal)).summary
-    : { total: ownOrganizerCount, active: ownOrganizerCount }, [platform, organizationId, ownOrganizerCount]);
+  const [window, setWindow] = useState({ from: '', to: '' });
+  const [draft, setDraft] = useState<typeof window>();
+  const { from, to } = window;
+  const load = useCallback((signal: AbortSignal) => getWorkspace<Metrics>('/dashboard/summary', { organizationId, from, to }, signal),
+    [organizationId, from, to]);
   const { data, loading, refresh, error } = useManagementRequest(load);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const loadGate = useCallback((signal: AbortSignal) => getWorkspace<Metrics>('/gates/summary',
+    { organizationId, from: today, to: today }, signal), [organizationId, today]);
+  const gate = useManagementRequest(loadGate);
 
   const ecosystem = [
-    ['Total Organizers', data?.total, 'Registered organizer accounts', '/organizations', 'Open Organizers'],
-    ['Active Organizers', data?.active, 'Active website organizer accounts', '/organizations', 'Open Organizers'],
-    ['Total Customers', undefined, 'Customer totals unavailable', '/customers', 'Open Customers'],
+    ['Total Organizers', data?.organizations, 'Registered organizer accounts', '/organizations', 'Open Organizers'],
+    ['Active Organizers', data?.activeOrganizations, 'Active website organizer accounts', '/organizations?status=active', 'Open Organizers'],
+    ['Unique Paid Buyers', data?.uniqueCustomers, 'Distinct buyers of paid orders', '/customers', 'Open Customers'],
     ['Active Customers', undefined, 'Customer activity unavailable', '/customers', 'Open Customers'],
   ] as const;
-  const cardFooter = (to: string, action: string, verified = false) => (
+  const cardFooter = (path: string, action: string, verified = false, compact = false) => {
+    const link = from && path.startsWith('/bookings') ? path + (path.includes('?') ? '&' : '?') + new URLSearchParams(window) : path;
+    const allowed = !(from && path.startsWith('/events'));
+    return (
     <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', borderTop: 1, borderColor: 'divider', pt: 2 }}>
       <Typography variant="caption" color="text.secondary">{verified ? 'Verified' : 'Unavailable'}</Typography>
-      <Button component={Link} to={to} size="small" color="secondary" sx={{ fontSize: 12 }}>{action} →</Button>
+      {allowed && <Button component={Link} to={link} size="small" color="secondary" sx={{ fontSize: 12, px: 0,
+        ...(compact && { minHeight: 22, py: 0 }) }}>{action} →</Button>}
     </Stack>
-  );
+    );
+  };
+  const gatePath = '/gate-operations?tab=scans&from=' + today + '&to=' + today;
 
   return (
-    <Stack spacing={5}>
+    <Stack spacing={5} data-dashboard-role={platform ? 'platform' : 'organizer'} sx={{ pt: { xs: 0, md: 1.5 } }}>
       <PageHeader title="Main Dashboard" description={platform
         ? 'Executive platform overview and operational snapshot across Ticketwale.' : 'Operational overview for your organization.'}
         actions={<>
-          <Button variant="outlined" color="secondary" onClick={refresh} loading={loading} startIcon={<AdminIcon name="refresh" />}>Refresh</Button>
+          <Button variant="outlined" color="secondary" onClick={() => { refresh(); gate.refresh(); }} loading={loading}
+            startIcon={<AdminIcon name="refresh" />}>Refresh</Button>
+          {!platform && <Box sx={{ display: { xs: 'block', sm: 'none' }, flexBasis: '100%', height: 0 }} />}
           <Button variant="contained" disabled={!data} startIcon={<AdminIcon name="download" />}
             onClick={() => data && downloadCsv('ticketwale-dashboard.csv', [
-              ['Scope', 'Total Organizers', 'Active Organizers'], [label, data.total, data.active],
+              ['Scope', 'From (IST)', 'To (IST)', 'Total Organizers', 'Active Organizers', 'Bookings', 'Stored Paid Bookings', 'Purchased Units'],
+              [label, from, to, data.organizations ?? null, data.activeOrganizations ?? null, data.bookings ?? null, data.paid ?? null, data.purchasedUnits ?? null],
             ])}>Export Snapshot</Button>
         </>} />
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
-        <Button variant="outlined" color="secondary" disabled startIcon={<AdminIcon name="filter" />}>Filters</Button>
-        <Typography variant="caption" color="text.secondary">{label}{error && ' · Organizer directory unavailable'}</Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, gap: 3 }}>
+        <Button variant="outlined" color="secondary" onClick={() => setDraft(window)} startIcon={<AdminIcon name="filter" />}>Filters</Button>
+          <Typography variant="caption" color="text.secondary">{label}{error && ' · Summary unavailable'}</Typography>
+        {from && <Button size="small" color="secondary" onClick={() => setWindow({ from: '', to: '' })}>{from} – {to} · Clear dates</Button>}
       </Stack>
-      <Grid container spacing={4}>
-        {primary.map(([title, description, to, action]) => <Grid key={title} size={{ xs: 12, sm: 6, lg: 3 }}>
-          <SummaryCard title={title} description={description} footer={cardFooter(to, action)} />
+      <Grid container spacing={4} aria-label={platform ? 'Platform metrics' : 'Organization metrics'}>
+        {primary.slice(0, platform ? 4 : 3).map(([title, key, to, action], index) => <Grid key={title} size={{ xs: 12, sm: 6, lg: 3 }}>
+          <SummaryCard title={title} value={key ? data?.[key] ?? undefined : undefined}
+            density="primary" icon={!platform && <AdminIcon name={(['receipt', 'ticket', 'calendar'] as const)[index]} sx={{ fontSize: 16 }} />}
+            description={key === 'published' ? 'Published events' : key ? 'Verified linked records' : 'Financial data unavailable'}
+            footer={cardFooter(to, action, key !== null && data?.[key] != null)} />
         </Grid>)}
+        {!platform && <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+          <SummaryCard title="Today's Check-ins" value={gate.data?.observedScans ?? undefined} density="primary"
+            icon={<AdminIcon name="scan" sx={{ fontSize: 16 }} />} description="Latest observed ticket records"
+            footer={cardFooter(gatePath, 'Open Gate Operations', gate.data?.observedScans != null)} />
+        </Grid>}
       </Grid>
-      <Stack spacing={3}>
+      {platform && <Stack spacing={3}>
         <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Typography component="h2" sx={{ fontWeight: 650 }}>Platform Ecosystem</Typography>
           <Typography variant="caption" color="text.secondary">Organizer & customer health across Ticketwale</Typography>
         </Stack>
-        <Grid container spacing={4}>
+        <Grid container spacing={4} sx={{ '& > .MuiGrid-root > .MuiPaper-root': { height: '100%' } }}>
           {ecosystem.map(([title, value, description, to, action]) => <Grid key={title} size={{ xs: 12, sm: 6, lg: 3 }}>
-            <SummaryCard title={title} value={value} description={description} footer={cardFooter(to, action, value !== undefined)} />
+            <SummaryCard title={title} value={value} description={description} density="compact" footer={cardFooter(to, action, value !== undefined, true)} />
           </Grid>)}
         </Grid>
-      </Stack>
+      </Stack>}
       <Grid container spacing={4}>
         <Grid size={{ xs: 12, lg: 8 }}>
-          <Panel title="Performance Over Time">
-            <Stack direction="row" sx={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-              <ButtonGroup size="small" color="secondary" aria-label="Trend metric">
-                {['GMV', 'Bookings', 'Tickets Sold'].map((value) => <Button key={value} aria-pressed={value === metric}
-                  variant={value === metric ? 'contained' : 'outlined'} onClick={() => setMetric(value)}>{value}</Button>)}
-              </ButtonGroup>
-              <ButtonGroup size="small" color="secondary" aria-label="Trend display">
-                <Button aria-pressed={!table} variant={table ? 'outlined' : 'contained'} onClick={() => setTable(false)}>Chart</Button>
-                <Button aria-pressed={table} variant={table ? 'contained' : 'outlined'} onClick={() => setTable(true)}>Data table</Button>
-              </ButtonGroup>
-            </Stack>
-            {table ? <EmptyTable title="Performance over time" columns={['Period', metric]} message="Trend data unavailable." />
-              : <Box sx={(theme) => ({ minHeight: 300, display: 'grid', placeItems: 'center', textAlign: 'center', color: 'text.secondary',
-                backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0 59px, ' + theme.vars.palette.workspace.subtle + ' 59px 60px)' })}>
-                <Typography variant="body2" sx={{ bgcolor: 'background.paper', p: 3 }}>{metric} trend data unavailable</Typography>
-              </Box>}
-            <Grid container spacing={3}>{['Series Total', 'Average / Period', 'Peak Period'].map((title) => <Grid key={title} size={4}>
-              <Stack sx={{ p: 3, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
-            </Grid>)}</Grid>
-          </Panel>
+          <Paper elevation={0} sx={{ p: 5, height: '100%' }}>
+            <MetricsPanel path="/dashboard/summary" figures={bookingFigures} embedded />
+          </Paper>
         </Grid>
         <Grid size={{ xs: 12, lg: 4 }}>
           <Stack spacing={4} sx={{ height: '100%', '& > *': { flex: 1 } }}>
-            <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
-              <Typography variant="body2" color="text.secondary">Alert stream unavailable.</Typography>
-            </Panel>
-            <Panel title="Today's Check-ins" link="/gate-operations" action="Gate Ops">
-              <Grid container spacing={2}>{['Checked In', 'Check-in Rate', 'Remaining'].map((title) => <Grid key={title} size={4}>
-                <Stack sx={{ p: 2, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography><strong>—</strong></Stack>
+            {platform && <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
+              <Typography variant="body2" color="text.secondary" sx={{ p: 4, bgcolor: 'workspace.subtle', borderRadius: '8px' }}>Alert stream unavailable.</Typography>
+            </Panel>}
+            {platform ? <Panel title="Today's Check-ins" link={gatePath} action="Gate Ops">
+              <Grid container spacing={2}>{['Observed Tickets', 'Check-in Rate', 'Remaining'].map((title, index) => <Grid key={title} size={4}>
+                <Stack sx={{ p: 2, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography>
+                  <strong>{index === 0 ? gate.data?.observedScans ?? '—' : '—'}</strong></Stack>
               </Grid>)}</Grid>
-            </Panel>
+            </Panel> : <Panel title="Organization" link="/organizations" action="View organization">
+              <Typography variant="subtitle2">{label}</Typography>
+              <SummaryCard title="Unique Paid Buyers" value={data?.uniqueCustomers ?? undefined}
+                description="Distinct buyers from recorded paid orders" density="compact"
+                footer={cardFooter('/customers', 'Open Customers', data?.uniqueCustomers != null)} />
+              <Button component={Link} to="/financial-management" color="secondary" variant="outlined">Open Finance</Button>
+            </Panel>}
+            {!platform && <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
+              <Typography variant="body2" color="text.secondary" sx={{ p: 4, bgcolor: 'workspace.subtle', borderRadius: '8px' }}>Alert stream unavailable.</Typography>
+            </Panel>}
           </Stack>
         </Grid>
         <Grid size={{ xs: 12, lg: 7 }}>
           <Panel title="Top Performing Events" link="/events" action="View all events">
-            <EmptyTable title="Top Performing Events" columns={['Event', 'Organizer', 'Tickets Sold', 'GMV']} message="Event performance unavailable." />
+            {data?.topEvents?.length ? <TableContainer>
+              <Table size="small" aria-label="Top Performing Events">
+                <TableHead><TableRow>{['Event', 'Organizer', 'Tickets Sold', 'GMV'].map((name) => <TableCell key={name}>{name}</TableCell>)}</TableRow></TableHead>
+                <TableBody>{data.topEvents.map((event) => <TableRow key={event.id}>
+                  <TableCell><Button color="secondary" component={Link} to={'/events/' + event.id}>{event.name}</Button></TableCell>
+                  <TableCell>{event.organization}</TableCell><TableCell>{event.purchasedUnits}</TableCell><TableCell>—</TableCell>
+                </TableRow>)}</TableBody>
+              </Table>
+            </TableContainer> : <EmptyTable title="Top Performing Events" columns={['Event', 'Organizer', 'Tickets Sold', 'GMV']}
+              message={loading ? 'Loading event performance.' : error ? 'Event performance unavailable.' : 'No matching records.'} />}
           </Panel>
         </Grid>
         <Grid size={{ xs: 12, lg: 5 }}>
@@ -147,6 +171,17 @@ export function DashboardPage() {
           </Panel>
         </Grid>
       </Grid>
+      {draft && <RightDrawer title="Filters" onClose={() => setDraft(undefined)} footer={<>
+        <Button onClick={() => setDraft(undefined)}>Cancel</Button>
+        <Button variant="contained"
+          disabled={Boolean(draft.from) !== Boolean(draft.to) || (Boolean(draft.to) && draft.from > draft.to)}
+          onClick={() => { setWindow(draft); setDraft(undefined); }}>Apply filters</Button>
+      </>}>
+        <TextField label="From date (IST)" type="date" value={draft.from} slotProps={{ inputLabel: { shrink: true } }}
+          onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
+        <TextField label="To date (IST)" type="date" value={draft.to} slotProps={{ inputLabel: { shrink: true } }}
+          onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
+      </RightDrawer>}
     </Stack>
   );
 }

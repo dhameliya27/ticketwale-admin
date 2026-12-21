@@ -59,14 +59,17 @@ export function Header({ mobile, sidebarCollapsed, selected, onSelect, version, 
 
   return (
     <Box component="header" sx={{ position: 'sticky', top: 0, zIndex: 10, bgcolor: 'background.paper', borderBottom: 1,
-      borderColor: 'divider', px: { xs: 4, md: 6 }, py: 2 }}>
-      <Stack direction="row" sx={{ minHeight: 44, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 3 }}>
+      borderColor: 'divider', px: { xs: 4, md: 6 }, py: 2,
+      ...(!sidebarCollapsed && { '@media (min-width:1025px) and (max-width:1500px)': { minHeight: 108 } }) }}>
+      <Stack direction="row" sx={{ minHeight: 43, justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 3 }}>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 2, maxWidth: '100%', minWidth: 0, flexWrap: 'wrap',
+          ...(mobile && { width: '100%', flexWrap: 'nowrap' }),
           ...(!sidebarCollapsed && { '@media (min-width:1025px) and (max-width:1500px)': { flexBasis: '100%' } }) }}>
           {mobile && <IconButton aria-label="Open navigation menu" onClick={onOpenNavigation} sx={iconButton}><AdminIcon name="menu" /></IconButton>}
           <Button variant="outlined" color="secondary" onClick={() => { setQuery(''); setPanel('search'); }} aria-label="Search workspace"
             startIcon={<AdminIcon name="search" />} sx={{ px: 3, height: 36, borderRadius: '8px', borderColor: 'divider',
-              width: { xs: 'auto', sm: 320 }, justifyContent: 'space-between', fontWeight: 400, color: 'text.secondary' }}>
+              width: mobile ? 'auto' : 320, flex: mobile ? 1 : undefined, minWidth: 0, justifyContent: 'space-between',
+              fontWeight: 400, color: 'text.secondary' }}>
             <Box component="span" sx={{ flex: 1, textAlign: 'left', fontSize: 13, minWidth: 0, whiteSpace: 'nowrap',
               overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {mobile ? 'Search workspace' : 'Search orgs, events, bookings, tickets…'}
@@ -78,7 +81,7 @@ export function Header({ mobile, sidebarCollapsed, selected, onSelect, version, 
         </Stack>
         <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2, maxWidth: '100%' }}>
           {platform ? <OrganizationSwitcher selected={selected} onSelect={onSelect} version={version} />
-            : <Typography variant="subtitle2">{user.organization.name}</Typography>}
+            : <Typography variant="subtitle2" sx={{ maxWidth: { xs: 190, md: 260 }, overflowWrap: 'anywhere' }}>{user.organization.name}</Typography>}
           <Tooltip title="Alerts Center"><IconButton component={Link} to="/alerts" aria-label="Open Alerts Center" sx={iconButton}>
             <AdminIcon name="shield" />
           </IconButton></Tooltip>

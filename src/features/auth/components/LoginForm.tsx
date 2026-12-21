@@ -48,7 +48,7 @@ export function LoginForm() {
   return (
     <Paper
       elevation={0}
-      sx={{ width: '100%', p: { xs: 5, sm: 7 }, border: 1, borderColor: 'divider', boxShadow: '0 1px 2px rgba(16, 24, 20, 0.04)' }}
+      sx={{ width: '100%', p: { xs: 5, sm: 6 }, border: 1, borderColor: 'divider', borderRadius: '12px' }}
     >
       <Stack component="form" onSubmit={handleSubmit} noValidate sx={{ gap: 4 }}>
         {(errorMessage || sessionError) && <Alert severity="error">{errorMessage || sessionError}</Alert>}

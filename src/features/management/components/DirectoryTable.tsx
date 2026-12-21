@@ -21,22 +21,27 @@ interface Props {
   cards?: ReactNode;
   compact?: boolean;
   minWidth?: number;
+  numeric?: readonly string[];
 }
 
 export function DirectoryTable({
-  label, columns, children, loading, error, empty, total, page, pageSize, onPage, onPageSize, onRetry, toolbar, cards, compact, minWidth,
+  label, columns, children, loading, error, empty, total, page, pageSize, onPage, onPageSize, onRetry, toolbar, cards, compact, minWidth, numeric = [],
 }: Props) {
   return (
-    <Paper elevation={0} variant="outlined" sx={{ p: toolbar ? 5 : 0 }}>
+    <Paper elevation={0} sx={{ p: toolbar ? { xs: 3, sm: 5 } : 0, minWidth: 0, borderRadius: '12px' }}>
       {loading && <LinearProgress aria-label={'Loading ' + label.toLowerCase()} />}
       {error && !loading && (
         <Alert severity="error" action={<Button color="inherit" onClick={onRetry}>Retry</Button>}>{error}</Alert>
       )}
       {toolbar}
-      {cards ?? <TableContainer>
-        <Table aria-label={label} size={compact || !toolbar ? 'small' : 'medium'} sx={{ minWidth: minWidth ?? columns.length * 128 }}>
+      {cards ?? <TableContainer role="region" aria-label={label + ' table scroll area'} tabIndex={0}
+        sx={{ maxWidth: '100%', '&:focus-visible': { outline: '2px solid', outlineColor: 'workspace.focus', outlineOffset: -2 } }}>
+        <Table aria-label={label} size={compact || !toolbar ? 'small' : 'medium'}
+          sx={{ minWidth: minWidth ?? columns.length * 112, fontVariantNumeric: 'tabular-nums',
+            '& .MuiTableCell-root': { borderColor: 'divider', px: 3, py: compact ? 2.5 : 3, fontSize: 13, lineHeight: 1.45 },
+            '& .MuiTableCell-head': { py: 2, color: 'text.secondary', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' } }}>
           <TableHead sx={{ bgcolor: toolbar ? 'transparent' : 'background.default' }}>
-            <TableRow>{columns.map((heading) => <TableCell key={heading} sx={{ fontWeight: 650 }}>{heading}</TableCell>)}</TableRow>
+            <TableRow>{columns.map((heading) => <TableCell key={heading} align={numeric.includes(heading) ? 'right' : undefined}>{heading}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
             {children}
@@ -55,7 +60,8 @@ export function DirectoryTable({
         onPageChange={(_event, value) => onPage(value)}
         onRowsPerPageChange={(event) => onPageSize(Number(event.target.value))}
         slotProps={{ actions: { previousButton: { disabled: loading || page === 0 }, nextButton: { disabled: loading || (page + 1) * pageSize >= total } } }}
-        sx={{ '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', justifyContent: 'flex-end' } }}
+        sx={{ borderTop: 1, borderColor: 'divider', '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', justifyContent: 'flex-end', px: 2 },
+          '& .MuiTablePagination-displayedRows, & .MuiTablePagination-selectLabel': { fontSize: 12 } }}
       />
     </Paper>
   );
