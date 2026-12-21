@@ -112,7 +112,11 @@ function OrganizationOverview({ record }: { record: OrganizationProfile }) {
                 ["Contact Email", record.contact_email],
                 ["Contact Phone", record.contact_phone],
                 ["Event Name", record.eventName],
-                ["Registered", localDate(record.createdAt)],
+                ["Registered", localDate(record.registration?.registeredAt ?? record.createdAt)],
+                ...(record.registration ? [
+                  ["Email Verification", record.registration.emailVerified ? "Verified" : "Not verified"] as [string, Cell],
+                  ["Mobile Verification", record.registration.phoneVerified ? "Verified" : "Not verified"] as [string, Cell],
+                ] : []),
                 ["Terms & Conditions", record.t_c],
                 ["Notes", record.notes],
                 ...(record.address

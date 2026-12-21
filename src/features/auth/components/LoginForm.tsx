@@ -20,6 +20,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<ReturnType<typeof getLoginErrors>>({});
   const [errorMessage, setErrorMessage] = useState('');
+  const [pendingApproval, setPendingApproval] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef(false);
 
@@ -31,6 +32,7 @@ export function LoginForm() {
     const nextErrors = getLoginErrors(credentials);
     setErrors(nextErrors);
     setErrorMessage('');
+    setPendingApproval(false);
     if (Object.keys(nextErrors).length) return;
 
     pending.current = true;
@@ -39,6 +41,7 @@ export function LoginForm() {
       await signIn(credentials);
     } catch (error) {
       setErrorMessage(error instanceof AuthApiError ? error.message : 'Authentication is temporarily unavailable.');
+      if (error instanceof AuthApiError && error.code === 'ORGANIZER_PENDING_APPROVAL') setPendingApproval(true);
     } finally {
       pending.current = false;
       setSubmitting(false);
@@ -51,7 +54,8 @@ export function LoginForm() {
       sx={{ width: '100%', p: { xs: 5, sm: 6 }, border: 1, borderColor: 'divider', borderRadius: '12px' }}
     >
       <Stack component="form" onSubmit={handleSubmit} noValidate sx={{ gap: 4 }}>
-        {(errorMessage || sessionError) && <Alert severity="error">{errorMessage || sessionError}</Alert>}
+        {(errorMessage || sessionError) &&
+          <Alert severity={pendingApproval ? 'info' : 'error'} sx={{ whiteSpace: 'pre-line' }}>{errorMessage || sessionError}</Alert>}
         <Stack spacing={1.5}>
           <Typography component="label" variant="body2" htmlFor="login-email" sx={{ fontWeight: 600 }}>
             Email address *

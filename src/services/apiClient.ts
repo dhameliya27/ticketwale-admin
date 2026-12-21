@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -24,6 +25,7 @@ export async function request<T>(
         ? body.message
         : "Could not complete the request. Check the backend connection.",
       response.status,
+      typeof body?.code === "string" ? body.code : undefined,
     );
   }
   if (body?.success !== true) {

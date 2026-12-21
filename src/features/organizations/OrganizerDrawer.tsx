@@ -4,7 +4,8 @@ import { RightDrawer } from '../../components/admin/RightDrawer';
 import { WorkspaceBreadcrumbs } from '../../layouts/WorkspaceBreadcrumbs';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { createOrganizer, getOrganizer, updateOrganizer } from '../management/services/managementApi';
-import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerEdit, type OrganizerRow, type OrganizerStatus } from '../management/types';
+import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerAccessStatus, type OrganizerEdit, type OrganizerRow } from '../management/types';
+import { localDate } from '../workspace/ReadDirectory';
 import { OrganizerLogo, OrganizerLogoInput } from './OrganizerLogo';
 
 export type OrganizerPanel = { mode: 'create' } | { mode: 'view' | 'edit'; id: string };
@@ -29,6 +30,7 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
   const pending = useRef(false);
   const [logo, setLogo] = useState<File>();
   const [removeLogo, setRemoveLogo] = useState(false);
+  const registration = current?.registration;
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,11 +38,12 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
     const formData = new FormData(event.currentTarget);
     const value = (name: string) => String(formData.get(name) ?? '');
     const password = value('password');
+    const status = value('status') as OrganizerAccessStatus;
     const input = {
       contact_person: value('contact_person'),
       contact_email: value('contact_email'),
       contact_phone: value('contact_phone'),
-      eventName: value('eventName'), status: value('status') as OrganizerStatus,
+      eventName: value('eventName'), status: registration ? undefined : status,
       t_c: value('t_c'), notes: value('notes'),
     };
     if ((!current || input.contact_phone !== current.contact_phone) && !/^\d{10}$/.test(input.contact_phone.trim())) {
@@ -56,7 +59,8 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
       let saved;
       if (current) {
         const changes: OrganizerEdit = {
-          ...Object.fromEntries(Object.entries(input).filter(([name, value]) => value !== (current[name as keyof typeof input] ?? ''))),
+          ...Object.fromEntries(Object.entries(input).filter(([name, value]) =>
+            value !== undefined && value !== (current[name as keyof typeof input] ?? ''))),
           ...(password ? { password } : {}),
           ...logoChange,
         };
@@ -68,7 +72,7 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
         }
         saved = await updateOrganizer(current.id, changes, logo);
       } else {
-        saved = await createOrganizer({ ...input, password }, logo);
+        saved = await createOrganizer({ ...input, password, status }, logo);
       }
       onSave(saved);
     } catch (cause) {
@@ -84,9 +88,10 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
     <Stack id={form} component="form" onSubmit={save} spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
       {current?.contactSyncPending && <Alert severity="warning">A previous contact update is pending. Save Changes to retry it.</Alert>}
+      {registration && <Alert severity="info">Use View Organizer to change access. The organizer manages their password through verified recovery.</Alert>}
       <OrganizerLogoInput reference={current?.logo} file={logo} removed={removeLogo}
         onChange={(file, removed) => { setLogo(file); setRemoveLogo(removed); }} />
-      {fields.map(({ name, label, type, minLength, maxLength, pattern, multiline, required }) => (
+      {fields.filter(({ name }) => !registration || name !== 'password').map(({ name, label, type, minLength, maxLength, pattern, multiline, required }) => (
         <Stack key={name} spacing={1}>
           <FormLabel htmlFor={form + name} sx={{ color: 'text.primary', fontSize: 14, fontWeight: 650 }}>
             {label}{current && name === 'password' ? ' (optional)' : ''}
@@ -96,24 +101,28 @@ function OrganizerForm({ current, form, onSave, onBusy }: {
             defaultValue={name === 'password' ? '' : current?.[name] ?? ''} disabled={busy}
             multiline={multiline} minRows={multiline ? 3 : undefined}
             autoComplete={name === 'password' ? 'new-password' : 'off'}
-            slotProps={{ htmlInput: { minLength, maxLength, pattern: current ? undefined : pattern, inputMode: type === 'email' ? 'email' : undefined } }} />
+            slotProps={{ htmlInput: { readOnly: Boolean(registration && (name === 'contact_email' || name === 'contact_phone')),
+              minLength, maxLength, pattern: current ? undefined : pattern, inputMode: type === 'email' ? 'email' : undefined } }} />
         </Stack>
       ))}
       <Stack spacing={1}>
         <FormLabel id={form + 'status-label'} sx={{ color: 'text.primary', fontSize: 14, fontWeight: 650 }}>Status</FormLabel>
-        <TextField select name="status" defaultValue={current?.status ?? ORGANIZER_STATUS.ACTIVE} size="small" disabled={busy}
+        {registration && current ? <Typography>{STATUS_LABELS[current.status]}</Typography> :
+          <TextField select name="status" defaultValue={current?.status ?? ORGANIZER_STATUS.ACTIVE} size="small" disabled={busy}
           slotProps={{ select: { labelId: form + 'status-label' } }}>
-          {Object.entries(STATUS_LABELS).map(([value, name]) => <MenuItem key={value} value={value}>{name}</MenuItem>)}
-        </TextField>
+          {[ORGANIZER_STATUS.ACTIVE, ORGANIZER_STATUS.DISABLED].map((value) => <MenuItem key={value} value={value}>{STATUS_LABELS[value]}</MenuItem>)}
+        </TextField>}
       </Stack>
     </Stack>
   );
 }
 
-export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onViewUsers, onDelete }: {
+export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onViewUsers, onDelete, statusPending, onStatusChange }: {
   panel: OrganizerPanel | null; platform: boolean; onClose: () => void; onSave: (item: OrganizerRow) => void;
   onEdit: (id: string) => void; onViewUsers: (item: OrganizerRow) => void;
   onDelete: (id: string) => void;
+  statusPending: boolean;
+  onStatusChange: (item: OrganizerRow, status: OrganizerAccessStatus) => void;
 }) {
   const form = useId();
   const [lastPanel, setLastPanel] = useState<OrganizerPanel | null>(panel);
@@ -152,12 +161,28 @@ export function OrganizerDrawer({ panel, platform, onClose, onSave, onEdit, onVi
         {[
           ['Organization', data.organizationName], ['Contact Person', data.contact_person],
           ['Contact Email', data.contact_email], ['Contact Phone', data.contact_phone],
+          ...(data.description ? [['Description', data.description]] : []),
+          ...(data.registration ? [
+            ['Registered', localDate(data.registration.registeredAt)],
+            ['Email Verification', data.registration.emailVerified ? 'Verified' : 'Not verified'],
+            ['Mobile Verification', data.registration.phoneVerified ? 'Verified' : 'Not verified'],
+          ] : []),
           ['Event Name', data.eventName ?? '—'], ['Terms & Conditions', data.t_c || '—'],
           ['Notes', data.notes || '—'], ['Status', STATUS_LABELS[data.status]],
         ].map(([label, value]) => <Stack key={label} sx={{ p: 3, bgcolor: 'background.default', borderRadius: '8px' }}>
           <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', fontWeight: 600 }}>{value}</Typography>
         </Stack>)}
+        {platform && data.registration && <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap' }}>
+          {data.status !== ORGANIZER_STATUS.ACTIVE &&
+            <Button variant="contained" disabled={statusPending} onClick={() => onStatusChange(data, ORGANIZER_STATUS.ACTIVE)}>
+              Activate Organizer
+            </Button>}
+          {data.status !== ORGANIZER_STATUS.DISABLED &&
+            <Button variant="outlined" color="error" disabled={statusPending} onClick={() => onStatusChange(data, ORGANIZER_STATUS.DISABLED)}>
+              Disable Organizer
+            </Button>}
+        </Stack>}
       </Stack>}
       {(isCreate || (mode === 'edit' && data)) && <OrganizerForm key={isCreate ? 'create' : id}
         current={isCreate ? undefined : data ?? undefined} form={form} onBusy={setBusy} onSave={(saved) => { refresh(); onSave(saved); }} />}

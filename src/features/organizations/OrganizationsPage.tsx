@@ -15,13 +15,18 @@ import { SegmentedControl } from '../../components/admin/SegmentedControl';
 import { DirectoryTable } from '../management/components/DirectoryTable';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { listOrganizers, updateOrganizerStatus } from '../management/services/managementApi';
-import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerRow, type OrganizerStatus } from '../management/types';
+import { ORGANIZER_STATUS, STATUS_LABELS, type OrganizerAccessStatus, type OrganizerRow, type OrganizerStatus } from '../management/types';
 import { OrganizerDrawer, type OrganizerPanel } from './OrganizerDrawer';
 import { OrganizerDeleteDrawer } from './OrganizerDeleteDrawer';
 import { eventImageUrl } from '../events/api';
 
 const optionalColumns = ['Contact Person', 'Contact Email', 'Contact Phone', 'Event Name'] as const;
 const directoryFields = ['contact_person', 'contact_email', 'contact_phone', 'eventName'] as const;
+const deliveryMessages = {
+  sent: 'Activation email sent.',
+  failed: 'Activation email could not be sent.',
+  unconfigured: 'Activation email was unavailable.',
+} as const;
 
 function OrganizationName({ row, list }: { row: OrganizerRow; list: string }) {
   return (
@@ -50,7 +55,7 @@ export function OrganizationsPage() {
   const [query, setQuery] = useState(() => (params.get('q') ?? '').slice(0, 100));
   const [status, setStatus] = useState<OrganizerStatus | ''>(() => {
     const value = params.get('status');
-    return value === ORGANIZER_STATUS.ACTIVE || value === ORGANIZER_STATUS.DISABLED ? value : '';
+    return value === ORGANIZER_STATUS.ACTIVE || value === ORGANIZER_STATUS.DISABLED || value === ORGANIZER_STATUS.PENDING_APPROVAL ? value : '';
   });
   const [pageState, setPageState] = useState(() => {
     const value = Number(params.get('page'));
@@ -64,7 +69,7 @@ export function OrganizationsPage() {
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ message: string; error?: boolean } | undefined>(() =>
+  const [notice, setNotice] = useState<{ message: string; error?: boolean; warning?: boolean } | undefined>(() =>
     location.state?.organizerDeleted === true ? { message: 'Organizer deleted.' } : undefined);
   const [deleteId, setDeleteId] = useState<string>();
   const [deletedId, setDeletedId] = useState<string>();
@@ -89,14 +94,19 @@ export function OrganizationsPage() {
   const rows = data?.items.filter((row) => row.id !== deletedId) ?? [];
   const summary = loading && deletedId ? undefined : data?.summary;
 
-  async function toggle(row: OrganizerRow) {
+  async function changeStatus(row: OrganizerRow, next: OrganizerAccessStatus) {
     setNotice(undefined);
     setPending(row.id);
     try {
-      const saved = await updateOrganizerStatus(row.id,
-        row.status === ORGANIZER_STATUS.ACTIVE ? ORGANIZER_STATUS.DISABLED : ORGANIZER_STATUS.ACTIVE);
-      setNotice({ message: saved.organizationName + ' is now ' + STATUS_LABELS[saved.status].toLowerCase() + '.' });
+      const saved = await updateOrganizerStatus(row.id, next);
+      const delivery = saved.activationNotification;
+      setNotice({
+        message: saved.organizationName + ' is now ' + STATUS_LABELS[saved.status].toLowerCase() + '.' +
+          (delivery ? ' ' + deliveryMessages[delivery] : ''),
+        warning: Boolean(delivery && delivery !== 'sent'),
+      });
       if (status && rows.length === 1 && page > 0) goToPage(page - 1);
+      refreshOrganizations();
     } catch (cause) {
       setNotice({ message: getError(cause), error: true });
     } finally {
@@ -128,9 +138,14 @@ export function OrganizationsPage() {
 
   const rowStatus = (row: OrganizerRow) => (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-      <StatusBadge tone={row.status === ORGANIZER_STATUS.ACTIVE ? 'positive' : 'negative'}>{STATUS_LABELS[row.status]}</StatusBadge>
-      <Switch size="small" checked={row.status === ORGANIZER_STATUS.ACTIVE} disabled={Boolean(pending) || loading}
-        onChange={() => void toggle(row)} slotProps={{ input: { 'aria-label': 'Active status for ' + row.organizationName } }} />
+      <StatusBadge tone={row.status === ORGANIZER_STATUS.ACTIVE ? 'positive' : row.status === ORGANIZER_STATUS.DISABLED ? 'negative' : 'neutral'}>
+        {STATUS_LABELS[row.status]}
+      </StatusBadge>
+      {row.status === ORGANIZER_STATUS.PENDING_APPROVAL ?
+        <Button size="small" color="secondary" onClick={() => openView(row.id)}>Review</Button> :
+        <Switch size="small" checked={row.status === ORGANIZER_STATUS.ACTIVE} disabled={Boolean(pending) || loading}
+          onChange={(event) => void changeStatus(row, event.target.checked ? ORGANIZER_STATUS.ACTIVE : ORGANIZER_STATUS.DISABLED)}
+          slotProps={{ input: { 'aria-label': 'Active status for ' + row.organizationName } }} />}
     </Stack>
   );
   const actions = (row: OrganizerRow) => (
@@ -155,12 +170,12 @@ export function OrganizationsPage() {
           </Button>
           <Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => navigate('/organizations?create')}>Add Organizer</Button>
         </> : undefined} />
-      {notice && <Alert severity={notice.error ? 'error' : 'success'}>{notice.message}</Alert>}
+      {notice && <Alert severity={notice.error ? 'error' : notice.warning ? 'warning' : 'success'}>{notice.message}</Alert>}
       {platform ? <>
         <Grid container spacing={4}>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Total Organizers" value={summary?.total} description="Distinct registered organizers" /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Active Organizers" value={summary?.active} description="Active website organizer accounts" /></Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Organizers Without Events" description="Event data unavailable" /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Pending Approval" value={summary ? summary.pendingApproval ?? 0 : undefined} description="Verified registrations awaiting review" /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><SummaryCard title="Disabled Organizers" value={summary?.disabled} description="Website sign-in disabled" /></Grid>
         </Grid>
         <Stack spacing={2}>
@@ -233,7 +248,8 @@ export function OrganizationsPage() {
           <Button variant="outlined" color="secondary" onClick={() => openView(user.organization.id)}>View organization</Button>
         </Stack>
       )}
-      <OrganizerDrawer panel={panel} platform={platform} onClose={closeDrawer} onEdit={openEdit} onDelete={(organizerId) => {
+      <OrganizerDrawer panel={panel} platform={platform} onClose={closeDrawer} onEdit={openEdit} statusPending={Boolean(pending) || loading}
+        onStatusChange={(row, next) => { closeDrawer(); void changeStatus(row, next); }} onDelete={(organizerId) => {
         closeDrawer();
         setDeleteId(organizerId);
       }} onSave={(item) => {
