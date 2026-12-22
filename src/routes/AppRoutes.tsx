@@ -30,6 +30,7 @@ const UsersPage = lazy(() =>
 );
 const EventsPage = lazy(() => import("../features/events/EventsPage").then(({ EventsPage }) => ({ default: EventsPage })));
 const CategoriesPage = lazy(() => import("../features/events/CategoriesPage").then(({ CategoriesPage }) => ({ default: CategoriesPage })));
+const TicketCategoriesPage = lazy(() => import("../features/zones/TicketCategoriesPage").then(({ TicketCategoriesPage }) => ({ default: TicketCategoriesPage })));
 const workspaceRoutes = [
   ["events/:id", EventDetails], ["bookings", BookingsPage], ["bookings/:id", BookingDetails],
   ["customers", CustomersPage], ["customers/:id", CustomerDetails], ["tickets", InventoryPage],
@@ -37,7 +38,7 @@ const workspaceRoutes = [
 ] as const;
 const pendingPages = navigation
   .flatMap<NavigationItem>(({ items }) => items)
-  .filter(({ path }) => ![dashboardPath, organizationsPath, usersPath, "/events", "/master/event-categories",
+  .filter(({ path }) => ![dashboardPath, organizationsPath, usersPath, "/events", "/master/event-categories", "/master/ticket-categories",
     ...workspaceRoutes.map(([route]) => "/" + route)].includes(path));
 
 function ModuleTitle({
@@ -88,6 +89,7 @@ export function AppRoutes() {
           />
           <Route path="events" element={<Suspense fallback={<LinearProgress />}><EventsPage /></Suspense>} />
           <Route path="master/event-categories" element={<Suspense fallback={<LinearProgress />}><CategoriesPage /></Suspense>} />
+          <Route path="master/ticket-categories" element={<Suspense fallback={<LinearProgress />}><TicketCategoriesPage /></Suspense>} />
           {workspaceRoutes.map(([path, Component]) => (
             <Route key={path} path={path} element={<Suspense fallback={<LinearProgress />}><Component /></Suspense>} />
           ))}

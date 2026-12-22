@@ -31,6 +31,7 @@ export const navigation = [
   ] },
   { group: 'Administration', items: [
     { path: '/master/event-categories', label: 'Event Category', icon: 'ticket', platform: true, parent: 'Master' },
+    { path: '/master/ticket-categories', label: 'Ticket Category', icon: 'ticket', platform: true, parent: 'Master' },
     { path: '/roles-permissions', label: 'Roles & Permissions', icon: 'key', platform: true },
   ] },
 ] as const;

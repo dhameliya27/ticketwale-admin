@@ -4,9 +4,10 @@ import { request } from '../../services/apiClient';
 export type Search = Record<string, string | number | undefined>;
 export type Party = { id: string; name: string | null; email: string | null; phone: string | null };
 export type TicketType = {
-  id: string; name?: string; price?: number | null; capacity?: number | null; sold?: number | null;
+  id: string; name?: string; type?: string | null; price?: number | null; capacity?: number | null; sold?: number | null;
   available?: number | null; held?: number | null; bookingStart?: string | null; bookingEnd?: string | null;
   personsPerTicket?: number | null; active?: boolean | null; enabled?: boolean | null; season?: boolean | null;
+  seasonWindow?: { validFrom: string | null; validUntil: string | null } | null;
 };
 export type RecordRow = {
   id: string; reference?: string | null; name?: string; customer?: Party | null;

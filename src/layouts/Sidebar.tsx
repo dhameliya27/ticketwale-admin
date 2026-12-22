@@ -1,10 +1,10 @@
 import { Box, ButtonBase, Collapse, Drawer, IconButton, Stack, Tooltip, Typography } from '@mui/material';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import logo from '../assets/brand/ticketwale-logo-light.png';
 import mark from '../assets/brand/ticketwale-icon.png';
 import { AdminIcon } from '../components/admin/AdminIcon';
-import { visibleNavigation } from './navigation';
+import { activeDestination, visibleNavigation, type NavigationItem } from './navigation';
 import { SidebarNavItem } from './SidebarNavItem';
 
 interface Props {
@@ -19,12 +19,35 @@ interface Props {
 
 const sidebarHover = { bgcolor: 'sidebar.hover', color: 'sidebar.strongText' };
 
+function SidebarParent({ label, items, active, onNavigate }: {
+  label: string; items: NavigationItem[]; active: boolean; onNavigate: () => void;
+}) {
+  const id = useId();
+  const location = useLocation();
+  const [toggle, setToggle] = useState<{ location: typeof location; open: boolean }>();
+  const open = toggle?.location === location ? toggle.open : active;
+  return <Box>
+    <ButtonBase aria-expanded={open} aria-controls={id} onClick={() => setToggle({ location, open: !open })}
+      sx={{ width: '100%', minHeight: 40, px: 4, gap: 3, justifyContent: 'flex-start', color: 'sidebar.text',
+        borderRadius: '8px', fontSize: 14, '&:hover': sidebarHover }}>
+      <AdminIcon name="file" sx={{ width: 24 }} />{label}
+      <AdminIcon name="chevron" sx={{ ml: 'auto', transform: open ? undefined : 'rotate(-90deg)', transition: 'transform 180ms' }} />
+    </ButtonBase>
+    <Box id={id}>
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={0.75}>
+          {items.map(item => <SidebarNavItem key={item.path} item={item} mini={false} nested onNavigate={onNavigate} />)}
+        </Stack>
+      </Collapse>
+    </Box>
+  </Box>;
+}
+
 export function Sidebar({ collapsed, mobile, mobileOpen, platform, role, onToggle, onClose }: Props) {
   const mini = collapsed && !mobile;
   const { pathname } = useLocation();
   const [closedGroups, setClosedGroups] = useState<Record<string, string>>({});
-  const [master, setMaster] = useState<{ path: string; open: boolean }>();
-  const masterOpen = master?.path === pathname ? master.open : pathname.startsWith('/master/');
+  const activePath = activeDestination(pathname, platform)?.item.path;
   const content = (
     <>
       <Stack direction="row" sx={{ height: mini ? 60 : 84, px: mini ? 2 : 4, gap: 1, alignItems: 'center', justifyContent: 'space-between',
@@ -58,18 +81,13 @@ export function Sidebar({ collapsed, mobile, mobileOpen, platform, role, onToggl
                 {group}<AdminIcon name="chevron" sx={{ fontSize: 13, transform: open ? undefined : 'rotate(-90deg)' }} />
               </ButtonBase>}
               {open && items.map((item) => {
-                const nested = 'parent' in item && !mini;
-                const link = <SidebarNavItem key={item.path} item={item} mini={mini} nested={nested} onNavigate={onClose} />;
-                if (!nested) return link;
-                return <Box key={item.path}>
-                  <ButtonBase aria-expanded={masterOpen} onClick={() => setMaster({ path: pathname, open: !masterOpen })}
-                    sx={{ width: '100%', minHeight: 40, px: 4, gap: 3, justifyContent: 'flex-start', color: 'sidebar.text',
-                      borderRadius: '8px', fontSize: 14, '&:hover': sidebarHover }}>
-                    <AdminIcon name="file" sx={{ width: 24 }} />{item.parent}
-                    <AdminIcon name="chevron" sx={{ ml: 'auto', transform: masterOpen ? undefined : 'rotate(-90deg)', transition: 'transform 180ms' }} />
-                  </ButtonBase>
-                  <Collapse in={masterOpen} unmountOnExit>{link}</Collapse>
-                </Box>;
+                if (mini || !('parent' in item)) {
+                  return <SidebarNavItem key={item.path} item={item} mini={mini} nested={false} onNavigate={onClose} />;
+                }
+                const children = items.filter(candidate => 'parent' in candidate && candidate.parent === item.parent);
+                if (children[0] !== item) return null;
+                return <SidebarParent key={item.parent} label={item.parent} items={children}
+                  active={children.some(child => child.path === activePath)} onNavigate={onClose} />;
               })}
             </Stack>
           );

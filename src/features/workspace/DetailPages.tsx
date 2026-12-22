@@ -26,6 +26,7 @@ import { STATUS_LABELS, type OrganizerRow } from "../management/types";
 import { OrganizationsPage } from "../organizations/OrganizationsPage";
 import { OrganizerDeleteDrawer } from "../organizations/OrganizerDeleteDrawer";
 import { OrganizerLogo } from "../organizations/OrganizerLogo";
+import { EventZones } from "../zones/EventZones";
 import { getWorkspace, type Metrics, type RecordRow } from "./api";
 import {
   assignmentColumns,
@@ -33,7 +34,6 @@ import {
   checkInColumns,
   staffColumns,
   ticketColumns,
-  zoneColumns,
 } from "./columns";
 import { bookingFigures, MetricsPanel } from "./MetricsPanel";
 import {
@@ -407,6 +407,7 @@ function EventTypes({
                   </Typography>
                   <RecordFields
                     entries={[
+                      ["Ticket Type", type.type],
                       ["Stored Price", type.price],
                       ["Capacity", type.capacity],
                       ["Sold", type.sold],
@@ -415,6 +416,12 @@ function EventTypes({
                       ["Sale Starts", localDate(type.bookingStart)],
                       ["Sale Ends", localDate(type.bookingEnd)],
                       ["Persons per Ticket", type.personsPerTicket],
+                      ["Enabled", type.enabled == null ? null : type.enabled ? "Yes" : "No"],
+                      ["Active", type.active == null ? null : type.active ? "Yes" : "No"],
+                      ...(type.seasonWindow ? [
+                        ["Season Starts", localDate(type.seasonWindow.validFrom)],
+                        ["Season Ends", localDate(type.seasonWindow.validUntil)],
+                      ] as [string, Cell][] : []),
                     ]}
                   />
                 </Box>
@@ -491,14 +498,7 @@ export function EventDetailsPage() {
           {
             id: "zones",
             label: "Zones & Inventory",
-            content: (
-              <ReadDirectory
-                title="Event zones"
-                path={"/events/" + id + "/zones"}
-                columns={zoneColumns}
-                detail="zone"
-              />
-            ),
+            content: <EventZones key={event.id} event={event} onChanged={result.refresh} />,
           },
           {
             id: "categories",
