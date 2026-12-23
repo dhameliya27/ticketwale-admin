@@ -9,6 +9,7 @@ interface AuthContextValue {
   signIn: (credentials: Credentials) => Promise<void>;
   signOut: () => Promise<void>;
   endSession: () => void;
+  refreshSession: (signal: AbortSignal) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -36,6 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setSessionError(null);
   }, []);
+  const refreshSession = useCallback(async (signal: AbortSignal) => {
+    try {
+      const current = await getCurrentUser(signal);
+      if (!signal.aborted) setUser(current);
+    } catch (error) {
+      if (!signal.aborted && error instanceof AuthApiError && error.status === 401) endSession();
+    }
+  }, [endSession]);
 
   async function signIn(credentials: Credentials) {
     setSessionError(null);
@@ -48,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, checking, sessionError, signIn, signOut, endSession }}>
+    <AuthContext.Provider value={{ user, checking, sessionError, signIn, signOut, endSession, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

@@ -12,36 +12,31 @@ const bookedDate: Column = { label: 'Booking Date', value: (r) => localDate(r.cr
 export const bookingColumns: Column[] = [
   { label: 'Booking Ref', value: (r) => r.reference ?? 'View booking', to: (r) => '/bookings/' + r.id },
   { ...customer, secondary: (r) => r.customer?.email }, eventOrganization, quantity, { label: 'Gross Amount', value: (r) => r.amount },
-  { label: 'Collection Model', value: () => null },
   { label: 'Payment Status', value: (r) => r.paymentStatus, status: true },
   { label: 'Booking Status', value: (r) => r.bookingStatus, status: true }, bookedDate,
 ];
 export const customerColumns: Column[] = [
   { label: 'Customer', value: (r) => r.name ?? 'View customer', to: (r) => '/customers/' + r.id },
   { label: 'Email', value: (r) => r.customer?.email ?? r.email }, { label: 'Phone', value: (r) => r.customer?.phone ?? r.phone },
-  { label: 'City / Country', value: () => null },
   { label: 'Bookings', value: (r) => r.bookings }, { label: 'Tickets', value: (r) => r.tickets },
-  { label: 'Qualifying Spend', value: () => null },
   { label: 'Last Booking', value: (r) => localDate(r.lastBookingAt) },
-  { label: 'Status', value: () => null },
 ];
 export const zoneColumns: Column[] = [
   eventOrganization, { label: 'Zone', value: (r) => r.name },
   { label: 'Category', value: (r) => r.types?.map((type) => type.name).filter(Boolean).join(', ') || null },
   { label: 'Capacity', value: (r) => r.capacity }, { label: 'Sold', value: (r) => r.sold },
   { label: 'Reserved', value: (r) => r.held }, { label: 'Available', value: (r) => r.available },
-  { label: 'Free', value: () => null }, { label: 'Sell-Through', value: () => null },
+  { label: 'Sell-Through', value: row => row.capacity && row.sold != null ? (row.sold / row.capacity * 100).toFixed(1) + '%' : null },
   { label: 'Status', value: (r) => r.status, status: true },
 ];
 export const ticketColumns: Column[] = [
   { label: 'Ticket Ref', value: (r) => r.reference }, booking, customer, event, zone,
-  { label: 'Price', value: () => null },
   { label: 'Issued Date', value: (r) => localDate(r.createdAt) },
   { label: 'Ticket Status', value: (r) => r.status, status: true }, { label: 'Check-in Status', value: (r) => r.scanStatus, status: true },
   { label: 'Issue Type', value: (r) => r.parentTicketId ? 'Split' : r.free ? 'Complimentary' : 'Original' },
 ];
 export const checkInColumns: Column[] = [
-  { label: 'Scan Ref', value: () => null }, { label: 'Ticket Ref', value: (r) => r.reference }, booking,
+  { label: 'Ticket Ref', value: (r) => r.reference }, booking,
   { ...event, label: 'Event / Zone', secondary: (r) => r.zone },
   { label: 'Gate / Operator', value: (r) => r.operator }, { label: 'Result', value: (r) => r.scanStatus, status: true },
   { label: 'Timestamp', value: (r) => localDate(r.scannedAt) },

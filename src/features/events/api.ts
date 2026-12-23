@@ -23,6 +23,7 @@ export type EventInput = {
   status: keyof typeof EVENT_STATUS_LABELS; refundPolicy: keyof typeof REFUND_POLICY_LABELS;
 };
 export type EventRecord = Omit<EventInput, 'status' | 'refundPolicy' | 'categoryId'> & {
+  inventory?: { capacity: number; sold: number; available: number } | null;
   id: string; categoryId: string | null; category: string | null; organization: string | null;
   status: string | null; refundPolicy: EventInput['refundPolicy'] | null;
   mainImage: string | null; galleryImage: string | null;

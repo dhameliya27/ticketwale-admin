@@ -2,6 +2,8 @@ import { Breadcrumbs, ButtonBase, Link, Menu, MenuItem, Typography } from '@mui/
 import { useId, useState, type MouseEvent } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { activeDestination, dashboardPath, visibleNavigation, type NavigationItem } from './navigation';
+import { useAuth } from '../features/auth/hooks/useAuth';
+import { canVisit } from '../constants/permissions';
 
 const actionStyle = {
   cursor: 'pointer', borderRadius: '3px', textAlign: 'left', textUnderlineOffset: '2px',
@@ -39,12 +41,13 @@ export function WorkspaceBreadcrumbs({ platform, compact = false, detail }: {
   platform: boolean; compact?: boolean; detail?: string;
 }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const destination = activeDestination(pathname, platform);
-  if (!destination) return null;
+  if (!destination || !canVisit(user, pathname)) return null;
   const { section, item } = destination;
   const pageDetail = detail ?? (pathname.startsWith(item.path + '/') ? 'Details' : undefined);
   const landing = 'landing' in section ? section.landing : undefined;
-  const visibleItems = visibleNavigation(platform).find(({ group }) => group === section.group)?.items ?? [];
+  const visibleItems = visibleNavigation(platform, path => canVisit(user, path)).find(({ group }) => group === section.group)?.items ?? [];
   const parent = 'parentPath' in item ? visibleItems.find(({ path }) => path === item.parentPath) : undefined;
   const currentPath = pageDetail ? pathname : item.path;
 
@@ -56,7 +59,7 @@ export function WorkspaceBreadcrumbs({ platform, compact = false, detail }: {
   return <Breadcrumbs aria-label={compact ? 'Header breadcrumb' : detail ? item.label + ' breadcrumb' : 'Breadcrumb'}
     separator={compact ? '/' : '›'} sx={{ typography: 'caption', color: 'text.secondary', minWidth: 0,
       '& .MuiBreadcrumbs-separator': { mx: compact ? 1 : 3 }, '& .MuiBreadcrumbs-ol': { rowGap: 1 } }}>
-    {link('Overview', dashboardPath)}
+    {canVisit(user, dashboardPath) && link('Overview', dashboardPath)}
     {section.group !== 'Overview' && (
       landing ? link(section.group, landing) :
         <SectionCrumb key={pathname + section.group} label={section.group} items={visibleItems} currentPath={currentPath} />

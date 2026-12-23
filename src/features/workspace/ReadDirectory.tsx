@@ -2,7 +2,7 @@ import {
   Alert, Autocomplete, Box, Button, Grid, Link, MenuItem, Paper, Stack,
   TableCell, TableRow, TextField, Typography,
 } from '@mui/material';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useOutletContext, useSearchParams } from 'react-router';
 import { AdminIcon } from '../../components/admin/AdminIcon';
 import { RightDrawer } from '../../components/admin/RightDrawer';
@@ -15,16 +15,19 @@ import { downloadCsv } from '../../services/downloadCsv';
 import { DirectoryTable } from '../management/components/DirectoryTable';
 import { useManagementError, useManagementRequest } from '../management/hooks/useManagementRequest';
 import { getWorkspace, type Page, type RecordRow, type Search } from './api';
+import { useAuth } from '../auth/hooks/useAuth';
+import { canVisit, hasPermission } from '../../constants/permissions';
 
 export type Cell = string | number | null | undefined;
 export type Column = {
   label: string; value: (row: RecordRow) => Cell; to?: (row: RecordRow) => string | undefined;
   secondary?: (row: RecordRow) => Cell; status?: boolean;
 };
-export type Filters = 'dates' | 'bookings' | 'scans' | 'relations';
+export type Filters = 'dates' | 'bookings' | 'scans' | 'relations' | 'events' | 'activity' | 'activityAlerts' | 'finance';
 type Props = {
   title: string; path: string; columns: Column[]; fixed?: Search; filters?: Filters; global?: boolean;
-  detail?: 'ticket' | 'zone'; hint?: string; linkedAction?: { label: string; base: string };
+  detail?: 'ticket' | 'zone' | 'payment'; hint?: string; linkedAction?: { label: string; base: string };
+  action?: (row: RecordRow, refresh: () => void) => ReactNode;
   figures?: readonly (readonly [label: string, field?: string])[];
   pageHeader?: { title: string; exportLabel: string };
 };
@@ -50,6 +53,8 @@ function RelationPicker({ label, path, organizationId, eventId, id, onChange }: 
   label: string; path: string; organizationId?: string | number; eventId?: string | number; id?: string | number;
   onChange: (id?: string) => void;
 }) {
+  const { user } = useAuth();
+  const assignedEvents = path === '/events' ? user?.delegated?.events : undefined;
   const [input, setInput] = useState('');
   const [q, setQuery] = useState('');
   const [choice, setChoice] = useState<RecordRow | null>(null);
@@ -57,9 +62,11 @@ function RelationPicker({ label, path, organizationId, eventId, id, onChange }: 
     const timer = window.setTimeout(() => setQuery(input.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [input]);
-  const search = useCallback((signal: AbortSignal) => getWorkspace<Page>(path, { organizationId, eventId, q, pageSize: 30 }, signal),
-    [path, organizationId, eventId, q]);
-  const result = useManagementRequest(search);
+  const search = useCallback((signal: AbortSignal) => assignedEvents
+    ? Promise.resolve({ items: assignedEvents.filter(row => row.name.toLowerCase().includes(q.toLowerCase())) })
+    : getWorkspace<Page>(path, { organizationId, eventId, q, pageSize: 30 }, signal),
+  [path, organizationId, eventId, q, assignedEvents]);
+  const result = useManagementRequest<{ items: RecordRow[] }>(search);
   const options = result.data?.items ?? [];
   const current = options.find((row) => row.id === id) ?? (choice?.id === id ? choice : null);
   return <Autocomplete<RecordRow>
@@ -75,10 +82,11 @@ function RelationPicker({ label, path, organizationId, eventId, id, onChange }: 
 }
 
 function RecordDrawer({ row, kind, organizationId, onClose }: {
-  row: RecordRow; kind: 'ticket' | 'zone'; organizationId?: string | number; onClose: () => void;
+  row: RecordRow; kind: 'ticket' | 'zone' | 'payment'; organizationId?: string | number; onClose: () => void;
 }) {
-  const path = kind === 'ticket' ? '/tickets/' + row.id : '/events/' + row.eventId + '/zones/' + row.id;
-  const load = useCallback((signal: AbortSignal) => getWorkspace<RecordRow>(path, { organizationId }, signal), [path, organizationId]);
+  const path = kind === 'ticket' ? '/tickets/' + row.id : kind === 'payment' ? '/finance/payments/' + row.id : '/events/' + row.eventId + '/zones/' + row.id;
+  const load = useCallback((signal: AbortSignal) => getWorkspace<RecordRow>(path,
+    { organizationId, eventId: kind === 'payment' ? row.eventId : undefined }, signal), [path, organizationId, kind, row.eventId]);
   const result = useManagementRequest(load);
   const record = result.data;
   return <RightDrawer title={kind === 'zone' ? row.name ?? 'Zone' : row.reference ?? 'Ticket details'} onClose={onClose}
@@ -92,6 +100,10 @@ function RecordDrawer({ row, kind, organizationId, onClose }: {
         ['Ticket Ref', record.reference], ['Booking Ref', record.bookingReference], ['Zone / Category', [record.zone, record.category].filter(Boolean).join(' / ')],
         ['Issued Date', localDate(record.createdAt)], ['Check-in Status', record.scanStatus], ['Latest Recorded Scan', localDate(record.scannedAt)],
         ['Original / Split', record.parentTicketId ? 'Split' : 'Original'],
+      ] as [string, Cell][] : kind === 'payment' ? [
+        ['Booking', record.bookingReference], ['Payment Status', record.paymentStatus], ['Payment Reference', record.paymentId],
+        ['Order Reference', record.orderId], ['Currency', record.currency], ['Recorded Amount', record.amount],
+        ['Verified Amount', record.verifiedAmount], ['Captured At', localDate(record.paidAt)], ['Recorded Refund', record.refundAmount],
       ] as [string, Cell][] : [['Capacity', record.capacity], ['Sold', record.sold], ['Reserved', record.held], ['Available', record.available]] as [string, Cell][]),
     ]} />
     {record.types?.map((type) => <Paper key={type.id} variant="outlined" sx={{ p: 3 }}>
@@ -115,8 +127,13 @@ export function RecordFields({ entries, boxed }: { entries: [string, Cell][]; bo
 
 const numericColumns = ['Qty', 'Gross Amount', 'Bookings', 'Tickets', 'Capacity', 'Sold', 'Reserved', 'Available', 'Free', 'Sell-Through'];
 
-export function ReadDirectory({ title, path, columns, fixed, filters, global = false, detail, hint, linkedAction, figures, pageHeader }: Props) {
+export function ReadDirectory({ title, path, columns, fixed, filters, global = false, detail, hint, linkedAction, action, figures, pageHeader }: Props) {
   const { selected } = useOutletContext<AdminScope>();
+  const { user } = useAuth();
+  const canExport = hasPermission(user, 'reports.export');
+  const detailPermission = { ticket: 'tickets.view', zone: 'zones.view', payment: 'finance.view' };
+  const visibleDetail = detail && hasPermission(user, detailPermission[detail]) ? detail : undefined;
+  const showActions = Boolean(visibleDetail || linkedAction || action);
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const [cards, setCards] = useState(false);
@@ -126,12 +143,19 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
   const [exportError, setExportError] = useState('');
   const getError = useManagementError();
   const activeKeys = filterKeys.filter((key) => {
-    if (key === 'eventId' || key === 'zoneId') return Boolean(filters) && fixed?.[key] === undefined;
-    if (key === 'bookingStatus' || key === 'paymentStatus') return filters === 'bookings';
+    if (key === 'eventId') return Boolean(filters) && fixed?.eventId === undefined &&
+      (Boolean(user?.delegated?.events) || hasPermission(user, 'events.view'));
+    if (key === 'zoneId') return Boolean(filters) && fixed?.zoneId === undefined && hasPermission(user, 'inventory.view') &&
+      !['activity', 'activityAlerts', 'events'].includes(filters ?? '');
+    if (key === 'bookingStatus') return filters === 'bookings';
+    if (key === 'paymentStatus') return fixed?.paymentStatus === undefined && (filters === 'bookings' || filters === 'finance');
     if (key === 'scanStatus') return filters === 'scans';
-    return Boolean(filters) && filters !== 'relations';
+    return Boolean(filters) && filters !== 'relations' && filters !== 'events' && filters !== 'activityAlerts';
   });
   const activeFilters = Object.fromEntries(activeKeys.map((key) => [key, params.get(key) || undefined]));
+  if (filters && !fixed?.eventId && !activeFilters.eventId && user?.delegated?.events?.length) {
+    activeFilters.eventId = user.delegated.events[0].id;
+  }
   if (!activeFilters.from || !activeFilters.to) {
     delete activeFilters.from;
     delete activeFilters.to;
@@ -140,7 +164,7 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
   const rawSize = pageInteger(params.get('size'), 10, 50);
   const pageSize = [10, 25, 50].includes(rawSize) ? rawSize : 10;
   const query: Search = { organizationId: global ? undefined : selected?.id, ...activeFilters, ...fixed,
-    sort: path === '/events' ? undefined : params.get('sort') === 'oldest' ? 'oldest' : 'newest',
+    sort: path === '/events' || path === '/organizers' ? undefined : params.get('sort') === 'oldest' ? 'oldest' : 'newest',
     q: params.get('q') ?? '', page, pageSize };
   const key = JSON.stringify(query);
   const load = useCallback((signal: AbortSignal) => getWorkspace<Page>(path, JSON.parse(key) as Search, signal), [path, key]);
@@ -188,7 +212,7 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
         ['CANCELLED', 'Disabled'].includes(String(value)) ? 'negative' : 'neutral';
       return <StatusBadge tone={tone}>{value}</StatusBadge>;
     }
-    const primary = to ? <Link component={RouterLink} to={to} state={{ workspaceBack: origin }} color="text.primary" underline="hover"
+    const primary = to && canVisit(user, to) ? <Link component={RouterLink} to={to} state={{ workspaceBack: origin }} color="text.primary" underline="hover"
       sx={{ fontWeight: 600, '&:focus-visible': { outline: '2px solid', outlineColor: 'workspace.focus' } }}>
       {value}
     </Link> : value;
@@ -197,20 +221,23 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
   }
 
   function rowAction(row: RecordRow) {
-    if (detail) return <Button onClick={() => setDrawer(row)} variant="outlined" color="secondary" size="small" startIcon={<AdminIcon name="eye" />}>View</Button>;
-    return linkedAction && <Button component={RouterLink} to={linkedAction.base + row.id}
+    if (action) return action(row, result.refresh);
+    if (visibleDetail) return <Button onClick={() => setDrawer(row)} variant="outlined" color="secondary" size="small" startIcon={<AdminIcon name="eye" />}>View</Button>;
+    return linkedAction && canVisit(user, linkedAction.base + row.id) && <Button component={RouterLink} to={linkedAction.base + row.id}
       state={{ workspaceBack: origin }} startIcon={<AdminIcon name="eye" />} variant="outlined" color="secondary" size="small">{linkedAction.label}</Button>;
   }
 
-  const statuses = { bookingStatus: ['create'], paymentStatus: ['initialisation', 'processing', 'paid'],
+  const statuses = { bookingStatus: ['create'], paymentStatus: filters === 'finance'
+    ? ['created', 'pending', 'paid', 'failed', 'cancelled', 'refunded']
+    : ['initialisation', 'processing', 'paid', 'failed', 'expired', 'reconciliation_required'],
     scanStatus: ['SCANNED', 'NOT_SCANNED', 'CANCELLED'] };
 
   const hasFilters = Object.values(activeFilters).some(Boolean);
   return <Stack spacing={5}>
     {pageHeader && <PageHeader title={pageHeader.title} actions={<>
       <Button variant="outlined" color="secondary" startIcon={<AdminIcon name="refresh" />} onClick={result.refresh}>Refresh</Button>
-      <Button variant="contained" loading={exporting} disabled={!result.data?.total}
-        startIcon={<AdminIcon name="download" />} onClick={() => void exportRows()}>{pageHeader.exportLabel}</Button>
+      {canExport && <Button variant="contained" loading={exporting} disabled={!result.data?.total}
+        startIcon={<AdminIcon name="download" />} onClick={() => void exportRows()}>{pageHeader.exportLabel}</Button>}
     </>} />}
     {figures && <Grid container spacing={4}>
       {figures.map(([label, field]) => {
@@ -234,7 +261,7 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
     </Stack>}
     {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
     {exportError && <Alert severity="error">{exportError}</Alert>}
-    <DirectoryTable label={title} columns={[...columns.map((column) => column.label), ...(detail || linkedAction ? ['Actions'] : [])]}
+    <DirectoryTable label={title} columns={[...columns.map((column) => column.label), ...(showActions ? ['Actions'] : [])]}
       loading={result.loading} error={result.error} empty={rows.length === 0} total={result.data?.total ?? -1}
       page={page - 1} pageSize={pageSize} onPage={(value) => change({ page: value + 1 }, false)} onRetry={result.refresh}
       onPageSize={(value) => change({ size: value })} numeric={numericColumns}
@@ -243,16 +270,16 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
           <TextField label={'Search ' + title.toLowerCase()} type="search" size="small" value={query.q}
             sx={{ flexBasis: { xs: '100%', sm: 270 }, mr: { sm: 'auto' } }}
             onChange={(event) => change({ q: event.target.value })} slotProps={{ htmlInput: { maxLength: 80 } }} />
-          {path !== '/events' && <TextField select size="small" label="Sort" value={query.sort} sx={{ minWidth: 105 }}
+          {path !== '/events' && path !== '/organizers' && <TextField select size="small" label="Sort" value={query.sort} sx={{ minWidth: 105 }}
             onChange={(event) => change({ sort: event.target.value })}>
             <MenuItem value="newest">Newest</MenuItem><MenuItem value="oldest">Oldest</MenuItem>
           </TextField>}
           <Button variant="outlined" color="secondary" startIcon={<AdminIcon name="refresh" />} onClick={result.refresh}>Refresh</Button>
           <SegmentedControl label="Directory view" value={cards ? 'cards' : 'table'} options={([['table', 'Table'], ['cards', 'Cards']] as const)}
             onChange={(view) => setCards(view === 'cards')} />
-          <Button variant="contained" color="secondary" loading={exporting} disabled={!result.data?.total} startIcon={<AdminIcon name="download" />} onClick={() => void exportRows()}>
+          {canExport && <Button variant="contained" color="secondary" loading={exporting} disabled={!result.data?.total} startIcon={<AdminIcon name="download" />} onClick={() => void exportRows()}>
             Export CSV
-          </Button>
+          </Button>}
         </Stack>
       </Stack>}
       cards={cards ? <Grid container spacing={3}>
@@ -274,10 +301,10 @@ export function ReadDirectory({ title, path, columns, fixed, filters, global = f
       {rows.map((row) => <TableRow key={row.id} hover>
         {columns.map((column) => <TableCell key={column.label} align={numericColumns.includes(column.label) ? 'right' : undefined}
           sx={column.label.endsWith('Date') ? { whiteSpace: 'nowrap' } : undefined}>{renderCell(column, row)}</TableCell>)}
-        {(detail || linkedAction) && <TableCell>{rowAction(row)}</TableCell>}
+        {showActions && <TableCell>{rowAction(row)}</TableCell>}
       </TableRow>)}
     </DirectoryTable>
-    {drawer && detail && <RecordDrawer row={drawer} kind={detail} organizationId={query.organizationId} onClose={() => setDrawer(undefined)} />}
+    {drawer && visibleDetail && <RecordDrawer row={drawer} kind={visibleDetail} organizationId={query.organizationId} onClose={() => setDrawer(undefined)} />}
     {filterDraft && <RightDrawer title="Filters" onClose={() => setFilterDraft(undefined)}
       footer={<><Button onClick={() => setFilterDraft(undefined)}>Cancel</Button>
         <Button variant="contained" disabled={Boolean(filterDraft.from) !== Boolean(filterDraft.to) ||

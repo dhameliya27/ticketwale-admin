@@ -7,6 +7,8 @@ import { useManagementRequest } from '../management/hooks/useManagementRequest';
 import { getWorkspace, type Metrics, type MetricValues, type Search } from './api';
 import { LoadingError } from './WorkspaceLayout';
 import { MetricTrend, type MetricSeries } from './MetricTrend';
+import { useAuth } from '../auth/hooks/useAuth';
+import { canVisit } from '../../constants/permissions';
 
 export type Figure = readonly [string, keyof MetricValues, string?];
 export const bookingFigures: Figure[] = [
@@ -23,11 +25,12 @@ export function MetricsPanel({ path, figures, fixed, dates = true, embedded = fa
   path: string; figures: Figure[]; fixed?: Search; dates?: boolean; embedded?: boolean;
 }) {
   const { selected } = useOutletContext<AdminScope>();
+  const { user } = useAuth();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [granularity, setGranularity] = useState('day');
   const [applied, setApplied] = useState({ from: '', to: '', granularity: 'day' });
-  const key = JSON.stringify({ organizationId: selected?.id, ...fixed, ...applied });
+  const key = JSON.stringify({ organizationId: selected?.id, eventId: user?.delegated?.events?.[0]?.id, ...fixed, ...applied });
   const load = useCallback((signal: AbortSignal) => getWorkspace<Metrics>(path, JSON.parse(key) as Search, signal), [path, key]);
   const data = useManagementRequest(load);
   const trend = data.data?.trend ?? [];
@@ -57,7 +60,8 @@ export function MetricsPanel({ path, figures, fixed, dates = true, embedded = fa
     <Grid container spacing={4}>
       {figures.map(([label, field, to]) => {
         // Event analytics uses start_date. The event directory has no equivalent date filter.
-        const link = to && !(exactWindow && to.split('?')[0] === '/events') ? to + (exactWindow ? (to.includes('?') ? '&' : '?') + exactWindow : '') +
+        const destination = to?.split('?')[0];
+        const link = to && destination && canVisit(user, destination) && !(exactWindow && destination === '/events') ? to + (exactWindow ? (to.includes('?') ? '&' : '?') + exactWindow : '') +
           (fixed?.eventId ? (to.includes('?') || exactWindow ? '&' : '?') + 'eventId=' + fixed.eventId : '') : undefined;
         return <Grid size={embedded ? { xs: 12, sm: 4 } : { xs: 12, sm: 6, lg: 3 }} key={field}>
           {embedded ? <Stack spacing={1} sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
@@ -72,6 +76,24 @@ export function MetricsPanel({ path, figures, fixed, dates = true, embedded = fa
       })}
     </Grid>
     {data.data && <Typography variant="caption" color="text.secondary">Verified linked records only</Typography>}
+    {(data.data?.statuses || data.data?.zoneSales) && <Grid container spacing={3}>
+      {([
+        ['Payment Status', data.data.statuses?.map(row => [row._id ?? 'Unknown', row.records] as const)],
+        ['Payment Method', data.data.methods?.map(row => [row._id ?? 'Unknown', row.records] as const)],
+        ['Event Captures (INR)', data.data.financialEvents?.map(row => [row.label, row.verifiedRevenue] as const)],
+        ['Organization Captures (INR)', data.data.financialOrganizations?.map(row => [row.label, row.verifiedRevenue] as const)],
+        ['Zone Ticket Sales', data.data.zoneSales?.map(row => [row.name ?? 'Unnamed zone', row.units] as const)],
+        ['Category Ticket Sales', data.data.categorySales?.map(row => [[row.name, row.zone].filter(Boolean).join(' · '), row.units] as const)],
+      ] as const).filter(([, rows]) => rows !== undefined).map(([heading, rows]) => <Grid key={heading} size={{ xs: 12, md: 6 }}>
+        <Stack component={Paper} variant="outlined" sx={{ p: 3, height: '100%' }} spacing={1.5}>
+          <Typography variant="subtitle2">{heading}</Typography>
+          {rows?.length ? rows.map(([label, value], index) =>
+            <Stack key={label + index} direction="row" sx={{ justifyContent: 'space-between', gap: 3 }}>
+              <Typography variant="body2">{label}</Typography><Typography variant="body2">{value.toLocaleString('en-IN')}</Typography>
+            </Stack>) : <Typography variant="body2" color="text.secondary">No matching records.</Typography>}
+        </Stack>
+      </Grid>)}
+    </Grid>}
     {!embedded && dates && <Paper elevation={0} sx={{ p: 5 }}>{trendPanel}</Paper>}
   </Stack>;
 }

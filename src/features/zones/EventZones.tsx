@@ -1,5 +1,7 @@
 ﻿import { Alert, Button, IconButton, LinearProgress, Snackbar, Stack, TableCell, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import { useCallback, useState, type FormEvent } from 'react';
+import { useAuth } from '../auth/hooks/useAuth';
+import { hasPermission } from '../../constants/permissions';
 import { AdminIcon } from '../../components/admin/AdminIcon';
 import { RightDrawer } from '../../components/admin/RightDrawer';
 import { StatusBadge } from '../../components/admin/StatusBadge';
@@ -85,6 +87,7 @@ const columns = ['Zone', 'Status', 'Capacity', 'Sold', 'Held', 'Available', 'Act
 const numeric = ['Capacity', 'Sold', 'Held', 'Available'];
 
 export function EventZones({ event, onChanged }: { event: EventRecord; onChanged: () => void }) {
+  const { user } = useAuth();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -100,7 +103,7 @@ export function EventZones({ event, onChanged }: { event: EventRecord; onChanged
   return <Stack spacing={3}>
     <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2, justifyContent: 'space-between', alignItems: 'center' }}>
       <Typography component="h2" variant="subtitle1">Event Zones</Typography>
-      <Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => setDrawer({ mode: 'create' })}>Add Zone</Button>
+      {hasPermission(user, 'zones.create') && <Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => setDrawer({ mode: 'create' })}>Add Zone</Button>}
     </Stack>
     {summary && <RecordFields boxed entries={[['Capacity', summary.capacity], ['Sold', summary.sold], ['Held', summary.held],
       ['Available', summary.available]]} />}
@@ -116,7 +119,8 @@ export function EventZones({ event, onChanged }: { event: EventRecord; onChanged
           <TableCell><StatusBadge tone={status === 'ACTIVE' ? 'positive' : 'neutral'}>{status ? zoneStatuses[status] ?? zone.status : '—'}</StatusBadge></TableCell>
           {[zone.capacity, zone.sold, zone.held, zone.available].map((value, i) => <TableCell key={i} align="right">{value ?? '—'}</TableCell>)}
           <TableCell><Stack direction="row">
-            {([['view', 'eye', 'View'], ['edit', 'edit', 'Edit'], ['delete', 'delete', 'Delete']] as const).map(([mode, icon, label]) =>
+            {([['view', 'eye', 'View'], ['edit', 'edit', 'Edit'], ['delete', 'delete', 'Delete']] as const)
+              .filter(([mode]) => hasPermission(user, 'zones.' + mode)).map(([mode, icon, label]) =>
               <Tooltip key={mode} title={label}><IconButton aria-label={label + ' ' + zone.name} onClick={() => setDrawer({ mode, id: zone.id })}>
                 <AdminIcon name={icon} />
               </IconButton></Tooltip>)}
@@ -125,7 +129,7 @@ export function EventZones({ event, onChanged }: { event: EventRecord; onChanged
       })}
     </DirectoryTable>
     {drawer && <OpenZone drawer={drawer} event={event} onClose={() => setDrawer(undefined)}
-      onEdit={() => { if ('id' in drawer) setDrawer({ mode: 'edit', id: drawer.id }); }}
+      onEdit={() => { if (hasPermission(user, 'zones.edit') && 'id' in drawer) setDrawer({ mode: 'edit', id: drawer.id }); }}
       onSaved={message => { setDrawer(undefined); setPage(0); result.refresh(); onChanged(); setNotice(message); }} />}
     <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice('')}>
       <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>

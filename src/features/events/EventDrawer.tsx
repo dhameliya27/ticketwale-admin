@@ -78,9 +78,9 @@ function ImageField({ slot, current, file, onChange, readOnly, required }: {
   </Stack>;
 }
 
-export function EventDrawer({ mode, record, categories, organizations, selected, platform, onClose, onEdit, onSaved }: {
+export function EventDrawer({ mode, record, categories, organizations, selected, platform, onClose, onEdit, onSaved, canEdit = true }: {
   mode: 'create' | 'view' | 'edit'; record?: EventRecord; categories: Category[]; organizations: Organization[];
-  selected?: string; platform: boolean; onClose: () => void; onEdit: () => void; onSaved: () => void;
+  selected?: string; platform: boolean; onClose: () => void; onEdit: () => void; onSaved: () => void; canEdit?: boolean;
 }) {
   const readOnly = mode === 'view';
   const creating = mode === 'create';
@@ -138,7 +138,7 @@ export function EventDrawer({ mode, record, categories, organizations, selected,
 
   return <RightDrawer title={creating ? 'Create Event' : readOnly ? 'View Event' : 'Edit Event'} onClose={onClose} busy={busy}
     footer={<><Button onClick={onClose} disabled={busy}>{readOnly ? 'Close' : 'Cancel'}</Button>
-      {readOnly ? <Button variant="contained" onClick={onEdit}>Edit Event</Button> :
+      {readOnly ? canEdit && <Button variant="contained" onClick={onEdit}>Edit Event</Button> :
         <Button type="submit" variant="contained" form={formId} disabled={busy || categories.length === 0}>
           {creating ? 'Create Event' : 'Save Changes'}
         </Button>}</>}>

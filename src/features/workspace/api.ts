@@ -20,16 +20,28 @@ export type RecordRow = {
   capacity?: number | null; sold?: number | null; available?: number | null; held?: number | null; types?: TicketType[];
   action?: string | null; holder?: string; previous?: number | null; next?: number | null;
   operator?: string | null; legacyRole?: string; active?: boolean; startsAt?: string; endsAt?: string;
+  target?: string | null; verifiedAmount?: number | null; refundAmount?: number | null;
+  paymentId?: string; orderId?: string; method?: string | null; paidAt?: string | null; refundedAt?: string | null;
+  subtotal?: number | null; tax?: number | null; fees?: number | null; discount?: number | null;
 };
-export type TicketTypeLine = { categoryId: string | null; category: string | null; quantity: number | null };
+export type TicketTypeLine = { categoryId: string | null; category: string | null; quantity: number | null;
+  personsPerTicket?: number | null; price?: number | null };
 export type Page = { items: RecordRow[]; page: number; pageSize: number; total: number; summary?: Record<string, number | null> };
 export type MetricValues = {
-  organizations?: number; activeOrganizations?: number; events?: number; published?: number; draft?: number; upcoming?: number; ongoing?: number;
+  organizations?: number; activeOrganizations?: number; events?: number; published?: number; draft?: number; upcoming?: number; ongoing?: number; completed?: number;
   bookings?: number; paid?: number; purchasedUnits?: number | null; uniqueCustomers?: number; observedScans?: number; terminalScans?: number;
+  grossBookingValue?: number | null; verifiedRevenue?: number; verifiedPayments?: number; payments?: number; recordedRefunds?: number;
+  returningCustomers?: number;
 };
 export type Metrics = MetricValues & {
   trend: (MetricValues & { date: string })[]; coverage: { policy: string; completeness: string };
   topEvents?: { id: string; name: string; organization: string; purchasedUnits: number }[];
+  statuses?: { _id: string | null; records: number }[];
+  methods?: { _id: string | null; records: number; verifiedRevenue: number }[];
+  financialEvents?: { _id: string; label: string; verifiedRevenue: number }[];
+  financialOrganizations?: { _id: string; label: string; verifiedRevenue: number }[];
+  zoneSales?: { _id: string; name: string; units: number }[];
+  categorySales?: { _id: string; name: string; zone: string; units: number }[];
 };
 
 export function getWorkspace<T>(path: string, search: Search, signal?: AbortSignal) {

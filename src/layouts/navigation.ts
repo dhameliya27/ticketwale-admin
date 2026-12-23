@@ -26,13 +26,14 @@ export const navigation = [
     { path: '/notifications', label: 'Notifications', icon: 'bell', platform: true },
   ] },
   { group: 'Insights', items: [
-    { path: '/platform-analytics', label: 'Platform Analytics', icon: 'chart', platform: true },
+    { path: '/platform-analytics', label: 'Platform Analytics', icon: 'chart' },
     { path: '/reports', label: 'Reports & Exports', icon: 'file' },
   ] },
   { group: 'Administration', items: [
     { path: '/master/event-categories', label: 'Event Category', icon: 'ticket', platform: true, parent: 'Master' },
     { path: '/master/ticket-categories', label: 'Ticket Category', icon: 'ticket', platform: true, parent: 'Master' },
-    { path: '/roles-permissions', label: 'Roles & Permissions', icon: 'key', platform: true },
+    { path: '/master/promo-codes', label: 'Promo Codes', icon: 'ticket', parent: 'Master' },
+    { path: '/roles-permissions', label: 'Roles & Permissions', icon: 'key' },
   ] },
 ] as const;
 
@@ -42,9 +43,9 @@ function permitted(item: NavigationItem, platform: boolean) {
   return platform || !('platform' in item);
 }
 
-export function visibleNavigation(platform: boolean) {
+export function visibleNavigation(platform: boolean, allowed: (path: string) => boolean = () => true) {
   return navigation.map(({ group, items }) => ({
-    group, items: items.filter((item) => permitted(item, platform) && !('sidebar' in item)),
+    group, items: items.filter((item) => permitted(item, platform) && !('sidebar' in item) && allowed(item.path)),
   })).filter(({ items }) => items.length > 0);
 }
 

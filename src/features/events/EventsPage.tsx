@@ -8,6 +8,7 @@ import { SegmentedControl } from '../../components/admin/SegmentedControl';
 import { StatusBadge } from '../../components/admin/StatusBadge';
 import { SummaryCard } from '../../components/admin/SummaryCard';
 import { WEBSITE_ROLES } from '../../constants/roles';
+import { hasPermission } from '../../constants/permissions';
 import type { AdminScope } from '../../layouts/AdminLayout';
 import { useAuth } from '../auth/hooks/useAuth';
 import { DirectoryTable } from '../management/components/DirectoryTable';
@@ -18,9 +19,9 @@ import { EventDrawer } from './EventDrawer';
 
 type Drawer = { mode: 'create' } | { mode: 'view' | 'edit'; id: string };
 
-function OpenEvent({ drawer, categories, platform, selected, onClose, onEdit, onSaved }: {
+function OpenEvent({ drawer, categories, platform, selected, onClose, onEdit, onSaved, canEdit }: {
   drawer: Drawer; categories: Category[]; platform: boolean; selected?: string;
-  onClose: () => void; onEdit: () => void; onSaved: () => void;
+  onClose: () => void; onEdit: () => void; onSaved: () => void; canEdit: boolean;
 }) {
   const id = 'id' in drawer ? drawer.id : undefined;
   const loadRecord = useCallback((signal: AbortSignal) => id ? getEvent(id, signal) : Promise.resolve(undefined), [id]);
@@ -35,13 +36,15 @@ function OpenEvent({ drawer, categories, platform, selected, onClose, onEdit, on
     </RightDrawer>;
   }
   return <EventDrawer key={drawer.mode} mode={drawer.mode} platform={platform} selected={selected} record={record.data}
-    categories={categories} organizations={organizations.data ?? []} onClose={onClose} onEdit={onEdit} onSaved={onSaved} />;
+    categories={categories} organizations={organizations.data ?? []} onClose={onClose} onEdit={onEdit} onSaved={onSaved} canEdit={canEdit} />;
 }
 
 export function EventsPage() {
   const { user } = useAuth();
   const { selected } = useOutletContext<AdminScope>();
   const platform = user?.role === WEBSITE_ROLES.SUPER_ADMIN;
+  const canCreate = hasPermission(user, 'events.create') && !user?.delegated?.events;
+  const canEdit = hasPermission(user, 'events.edit');
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => (params.get('q') ?? '').slice(0, 100));
   const [categoryId, setCategoryId] = useState(() => /^[a-f0-9]{24}$/i.test(params.get('category') ?? '') ? params.get('category') ?? '' : '');
@@ -92,11 +95,11 @@ export function EventsPage() {
   </StatusBadge> : '—';
   const actions = (row: EventRecord) => <Stack direction="row">
     <Tooltip title="View"><IconButton aria-label={'View ' + row.name} onClick={() => setDrawer({ mode: 'view', id: row.id })}><AdminIcon name="eye" /></IconButton></Tooltip>
-    <Tooltip title="Edit"><IconButton aria-label={'Edit ' + row.name} onClick={() => setDrawer({ mode: 'edit', id: row.id })}><AdminIcon name="edit" /></IconButton></Tooltip>
+    {canEdit && <Tooltip title="Edit"><IconButton aria-label={'Edit ' + row.name} onClick={() => setDrawer({ mode: 'edit', id: row.id })}><AdminIcon name="edit" /></IconButton></Tooltip>}
   </Stack>;
   return <Stack spacing={5}>
     <PageHeader title="Events" description="Manage events, venues, and booking schedules."
-      actions={<Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => setDrawer({ mode: 'create' })}>Create Event</Button>} />
+      actions={canCreate && <Button variant="contained" startIcon={<AdminIcon name="plus" />} onClick={() => setDrawer({ mode: 'create' })}>Create Event</Button>} />
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 4 }}>
       {([['total', 'Total Events'], ['published', 'Published Events'], ['draft', 'Draft Events']] as const).map(([key, label]) =>
         <SummaryCard key={key} title={label} value={result.data?.summary[key]} description="Recorded events" />)}
@@ -137,13 +140,15 @@ export function EventsPage() {
           <TableCell>{row.venueName}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{row.city}</Typography></TableCell>
           <TableCell sx={{ whiteSpace: 'nowrap' }}>{istDisplay(row.startsAt)}<Typography variant="caption" sx={{ display: 'block' }} color="text.secondary">{istDisplay(row.endsAt)}</Typography></TableCell>
           <TableCell>{badge(row)}</TableCell>
-          <TableCell align="right">—</TableCell><TableCell align="right">—</TableCell><TableCell align="right">—</TableCell>
+          <TableCell align="right">{row.inventory ? row.inventory.capacity + ' / ' + row.inventory.sold : '—'}</TableCell>
+          <TableCell align="right">{row.inventory?.available ?? '—'}</TableCell>
+          <TableCell align="right">{row.inventory?.capacity ? (row.inventory.sold / row.inventory.capacity * 100).toFixed(1) + '%' : '—'}</TableCell>
           <TableCell>{row.refundPolicy ? REFUND_POLICY_LABELS[row.refundPolicy] : '—'}</TableCell>
           <TableCell>{actions(row)}</TableCell>
         </TableRow>)}
     </DirectoryTable>
-    {drawer && <OpenEvent drawer={drawer} platform={platform} selected={selected?.id} categories={categories.data ?? []}
-      onClose={close} onEdit={() => { if ('id' in drawer) setDrawer({ mode: 'edit', id: drawer.id }); }}
+    {drawer && (drawer.mode === 'view' || (drawer.mode === 'create' ? canCreate : canEdit)) && <OpenEvent drawer={drawer} platform={platform} selected={selected?.id} categories={categories.data ?? []} canEdit={canEdit}
+      onClose={close} onEdit={() => { if (canEdit && 'id' in drawer) setDrawer({ mode: 'edit', id: drawer.id }); }}
       onSaved={() => { close(); result.refresh(); }} />}
   </Stack>;
 }

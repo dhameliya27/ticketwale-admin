@@ -15,6 +15,9 @@ import {
   useSearchParams,
 } from "react-router";
 import { WEBSITE_ROLES } from "../../constants/roles";
+import { canVisit, hasPermission } from "../../constants/permissions";
+import { ActivityRecords, FinancialRecords, FinanceSummary, GateAssignmentActions } from "./OperationsPages";
+import { StaffPage } from "./StaffPage";
 import { AdminIcon } from "../../components/admin/AdminIcon";
 import { StatusBadge } from "../../components/admin/StatusBadge";
 import type { AdminScope } from "../../layouts/AdminLayout";
@@ -29,7 +32,6 @@ import { OrganizerLogo } from "../organizations/OrganizerLogo";
 import { EventZones } from "../zones/EventZones";
 import { getWorkspace, type Metrics, type RecordRow } from "./api";
 import {
-  assignmentColumns,
   bookingColumns,
   checkInColumns,
   staffColumns,
@@ -43,7 +45,7 @@ import {
   type Cell,
   type Column,
 } from "./ReadDirectory";
-import { LoadingError, Unavailable, WorkspaceLayout } from "./WorkspaceLayout";
+import { LoadingError, WorkspaceLayout } from "./WorkspaceLayout";
 
 const bookingBack = { to: "/bookings", label: "All Bookings & Orders" };
 const customerBack = { to: "/customers", label: "All Customers" };
@@ -228,17 +230,18 @@ function OrganizationDetails() {
               />
             ),
           },
-          { id: "financials", label: "Financials" },
+          { id: "financials", label: "Financials", content: <Stack spacing={4}><FinanceSummary fixed={{ organizationId: id }} />
+            <FinancialRecords fixed={{ organizationId: id }} /></Stack> },
           {
             id: "team",
             label: "Team",
             content: (
-              <ReadDirectory
+              <Stack spacing={4}><StaffPage mode="members" organizationId={id} /><ReadDirectory
                 title="Organization staff"
                 path={"/organizers/" + id + "/team"}
                 columns={staffColumns}
                 fixed={{ organizationId: id }}
-              />
+              /></Stack>
             ),
           },
           {
@@ -254,9 +257,11 @@ function OrganizationDetails() {
               />
             ),
           },
-          { id: "activity", label: "Activity" },
-          { id: "configuration", label: "Configuration" },
-        ]) ||
+          { id: "activity", label: "Activity", content: <ActivityRecords fixed={{ organizationId: id }} /> },
+          { id: "configuration", label: "Configuration", content: <OrganizationOverview record={record} /> },
+        ].filter(section => !user?.delegated || section.id === "overview" || hasPermission(user, ({
+          events: "events.view", financials: "finance.view", bookings: "bookings.view", activity: "activity.view",
+        } as Record<string, string>)[section.id]))) ||
         undefined
       }
     >
@@ -277,8 +282,13 @@ function OrganizationDetails() {
 }
 
 export function OrganizationsWorkspace() {
+  const { user } = useAuth();
   const { id } = useParams();
   const [params] = useSearchParams();
+  if (user?.delegated && !id) return <ReadDirectory title="Organizations" path="/organizers" columns={[
+    { label: "Organization", value: row => row.name, to: row => "/organizations/" + row.id },
+    { label: "Status", value: row => row.status, status: true },
+  ]} linkedAction={{ label: "View", base: "/organizations/" }} pageHeader={{ title: "Organizations", exportLabel: "Export Organizations" }} />;
   return id && !params.has("edit") && !params.has("view") ? (
     <OrganizationDetails />
   ) : (
@@ -461,6 +471,7 @@ function EventTypes({
 }
 
 export function EventDetailsPage() {
+  const { user } = useAuth();
   const { id = "" } = useParams();
   const { selected } = useOutletContext<AdminScope>();
   const request = useCallback(
@@ -478,7 +489,7 @@ export function EventDetailsPage() {
       title={event?.name ?? "Event"}
       back={eventBack}
       actions={
-        event && (
+        event && hasPermission(user, "events.edit") && (
           <Button
             component={Link}
             to={"/events?edit=" + id}
@@ -529,7 +540,8 @@ export function EventDetailsPage() {
               />
             ),
           },
-          { id: "financials", label: "Financial Overview" },
+          { id: "financials", label: "Financial Overview", content: <Stack spacing={4}><FinanceSummary fixed={filter} />
+            <FinancialRecords fixed={filter} /></Stack> },
           {
             id: "checkins",
             label: "Gate & Check-ins",
@@ -543,16 +555,15 @@ export function EventDetailsPage() {
                   filters="scans"
                   hint="Latest recorded state per ticket."
                 />
-                <ReadDirectory
-                  title="Event assignments"
-                  path={"/events/" + id + "/assignments"}
-                  columns={assignmentColumns}
-                />
+                {event.organizationId && <GateAssignmentActions eventId={id} organizationId={event.organizationId} />}
               </Stack>
             ),
           },
-          { id: "activity", label: "Activity" },
-        ]
+          { id: "activity", label: "Activity", content: <ActivityRecords fixed={filter} /> },
+        ].filter(section => section.id === "overview" || hasPermission(user, ({
+          zones: "zones.view", categories: "zones.view", bookings: "bookings.view", analytics: "analytics.view",
+          financials: "finance.view", checkins: "gates.view", activity: "activity.view",
+        } as Record<string, string>)[section.id]))
       }
     >
       <LoadingError
@@ -569,6 +580,7 @@ export function EventDetailsPage() {
 }
 
 export function BookingDetailsPage() {
+  const { user } = useAuth();
   const { id = "" } = useParams();
   const { selected } = useOutletContext<AdminScope>();
   const request = useCallback(
@@ -615,10 +627,10 @@ export function BookingDetailsPage() {
                 ]}
               />
               <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
-                <Button component={Link} to={"/events/" + record.eventId}>
+                {canVisit(user, "/events/" + record.eventId) && <Button component={Link} to={"/events/" + record.eventId}>
                   Open Event
-                </Button>
-                {record.customer && (
+                </Button>}
+                {record.customer && canVisit(user, "/customers/" + record.customer.id) && (
                   <Button
                     component={Link}
                     to={"/customers/" + record.customer.id}
@@ -636,7 +648,10 @@ export function BookingDetailsPage() {
                 entries={[
                   ["Gross Amount", record.amount],
                   ["Currency", record.currency],
-                  ["Collection Model", null],
+                  ["Subtotal", record.subtotal],
+                  ["Convenience Fee", record.fees],
+                  ["Tax", record.tax],
+                  ["Discount", record.discount],
                 ]}
               />
               {record.lines?.map((line, index) => (
@@ -645,23 +660,24 @@ export function BookingDetailsPage() {
                   entries={[
                     ["Ticket Type", line.category],
                     ["Ordered Quantity", line.quantity],
+                    ["Persons per Ticket", line.personsPerTicket],
+                    ["Stored Unit Price", line.price],
                   ]}
                 />
               ))}
             </Stack>
           </Profile></Grid>
-          <Grid size={{ xs: 12, md: 7 }}><Profile heading="Payment Verification Timeline"><Unavailable /></Profile></Grid>
-          <Grid size={{ xs: 12, md: 5 }}><Profile heading="Refund & Entry Details">
-            <RecordFields boxed entries={[["Refund History", null]]} />
-          </Profile></Grid>
+          {hasPermission(user, "finance.view") && <Grid size={12}><Profile heading="Payment Records">
+            <FinancialRecords fixed={{ bookingId: id, eventId: record.eventId }} />
+          </Profile></Grid>}
           </Grid>
-          <ReadDirectory
+          {hasPermission(user, "tickets.view") && <ReadDirectory
             title="Issued tickets and entry"
             path={"/bookings/" + id + "/tickets"}
             columns={ticketColumns}
             detail="ticket"
             hint="Latest recorded entry state for linked tickets."
-          />
+          />}
         </>
       )}
     </WorkspaceLayout>

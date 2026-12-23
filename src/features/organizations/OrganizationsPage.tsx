@@ -242,10 +242,10 @@ export function OrganizationsPage() {
             <TableCell>{rowStatus(row)}</TableCell><TableCell>{actions(row)}</TableCell>
           </TableRow>)}
         </DirectoryTable>
-      </> : user?.role === WEBSITE_ROLES.ORGANIZER && (
+      </> : user?.role === WEBSITE_ROLES.ORGANIZER && user.organization && (
         <Stack component={Paper} elevation={0} direction="row" sx={{ p: 5, justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Link component={RouterLink} to={'/organizations/' + user.organization.id} color="text.primary" sx={{ fontWeight: 650 }}>{user.organization.name}</Link>
-          <Button variant="outlined" color="secondary" onClick={() => openView(user.organization.id)}>View organization</Button>
+          <Button variant="outlined" color="secondary" onClick={() => user.organization && openView(user.organization.id)}>View organization</Button>
         </Stack>
       )}
       <OrganizerDrawer panel={panel} platform={platform} onClose={closeDrawer} onEdit={openEdit} statusPending={Boolean(pending) || loading}

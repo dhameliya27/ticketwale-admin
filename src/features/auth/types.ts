@@ -6,8 +6,10 @@ export interface Organization {
 }
 
 export type AdminUser =
-  | { name: string; role: typeof WEBSITE_ROLES.SUPER_ADMIN; organization: null }
-  | { name: string; role: typeof WEBSITE_ROLES.ORGANIZER; organization: Organization };
+  | { name: string; role: typeof WEBSITE_ROLES.SUPER_ADMIN; organization: null; delegated?: never }
+  | { name: string; role: typeof WEBSITE_ROLES.ORGANIZER; organization: Organization; delegated?: never }
+  | { name: string; role: typeof WEBSITE_ROLES.ORGANIZER; organization: Organization;
+      delegated: { name: string; permissions: string[]; events: Organization[] | null } };
 
 export interface Credentials {
   email: string;

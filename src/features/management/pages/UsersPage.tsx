@@ -14,7 +14,7 @@ import { listUsers } from '../services/managementApi';
 export function UsersPage() {
   const { user } = useAuth();
   const { selected, label, setSelected } = useOutletContext<AdminScope>();
-  const ownOrganization = user?.role === WEBSITE_ROLES.ORGANIZER ? user.organization : undefined;
+  const ownOrganization = user?.role === WEBSITE_ROLES.ORGANIZER ? user.organization ?? undefined : undefined;
   const scope = ownOrganization?.id ?? selected?.id ?? 'all';
   const [search, setSearch] = useState('');
   const [pagination, setPagination] = useState({ scope, page: 0 });

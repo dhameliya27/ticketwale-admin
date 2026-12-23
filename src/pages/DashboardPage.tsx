@@ -10,16 +10,18 @@ import { SummaryCard } from '../components/admin/SummaryCard';
 import { WEBSITE_ROLES } from '../constants/roles';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import { useManagementRequest } from '../features/management/hooks/useManagementRequest';
-import { getWorkspace, type Metrics } from '../features/workspace/api';
+import { getWorkspace, type Metrics, type Page } from '../features/workspace/api';
 import { MetricsPanel, bookingFigures } from '../features/workspace/MetricsPanel';
 import type { AdminScope } from '../layouts/AdminLayout';
 import { downloadCsv } from '../services/downloadCsv';
+import { canVisit, hasPermission } from '../constants/permissions';
+import { localDate } from '../features/workspace/ReadDirectory';
 
 const primary = [
   ['Total Bookings', 'bookings', '/bookings', 'Open Bookings'],
   ['Tickets Sold', 'purchasedUnits', '/bookings?paymentStatus=paid', 'Open Paid Bookings'],
   ['Active Events', 'published', '/events?status=published', 'Open Events'],
-  ['Gross Merchandise Value', null, '/financial-management', 'Open Finance'],
+  ['Gross Merchandise Value', 'grossBookingValue', '/financial-management', 'Open Finance'],
 ] as const;
 
 function EmptyTable({ title, columns, message }: { title: string; columns: string[]; message: string }) {
@@ -60,16 +62,28 @@ export function DashboardPage() {
   const loadGate = useCallback((signal: AbortSignal) => getWorkspace<Metrics>('/gates/summary',
     { organizationId, from: today, to: today }, signal), [organizationId, today]);
   const gate = useManagementRequest(loadGate);
+  const canSeeFinance = hasPermission(user, 'finance.view');
+  const canSeeAlerts = hasPermission(user, 'alerts.view');
+  const canSeeActivity = hasPermission(user, 'activity.view');
+  const finance = useManagementRequest(useCallback((signal: AbortSignal) => canSeeFinance
+    ? getWorkspace<Metrics>('/finance/overview', { organizationId, from, to }, signal) : Promise.resolve(undefined),
+  [canSeeFinance, organizationId, from, to]));
+  const alerts = useManagementRequest(useCallback((signal: AbortSignal) => canSeeAlerts
+    ? getWorkspace<Page>('/activity/alerts', { organizationId, pageSize: 4 }, signal) : Promise.resolve(undefined),
+  [canSeeAlerts, organizationId]));
+  const activity = useManagementRequest(useCallback((signal: AbortSignal) => canSeeActivity
+    ? getWorkspace<Page>('/activity/records', { organizationId, from, to, pageSize: 5 }, signal) : Promise.resolve(undefined),
+  [canSeeActivity, organizationId, from, to]));
 
   const ecosystem = [
     ['Total Organizers', data?.organizations, 'Registered organizer accounts', '/organizations', 'Open Organizers'],
     ['Active Organizers', data?.activeOrganizations, 'Active website organizer accounts', '/organizations?status=active', 'Open Organizers'],
     ['Unique Paid Buyers', data?.uniqueCustomers, 'Distinct buyers of paid orders', '/customers', 'Open Customers'],
-    ['Active Customers', undefined, 'Customer activity unavailable', '/customers', 'Open Customers'],
+    ['Returning Paid Buyers', data?.returningCustomers, 'Buyers with multiple paid orders in the range', '/customers', 'Open Customers'],
   ] as const;
   const cardFooter = (path: string, action: string, verified = false, compact = false) => {
     const link = from && path.startsWith('/bookings') ? path + (path.includes('?') ? '&' : '?') + new URLSearchParams(window) : path;
-    const allowed = !(from && path.startsWith('/events'));
+    const allowed = canVisit(user, path.split('?')[0]) && !(from && path.startsWith('/events'));
     return (
     <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', borderTop: 1, borderColor: 'divider', pt: 2 }}>
       <Typography variant="caption" color="text.secondary">{verified ? 'Verified' : 'Unavailable'}</Typography>
@@ -85,14 +99,14 @@ export function DashboardPage() {
       <PageHeader title="Main Dashboard" description={platform
         ? 'Executive platform overview and operational snapshot across Ticketwale.' : 'Operational overview for your organization.'}
         actions={<>
-          <Button variant="outlined" color="secondary" onClick={() => { refresh(); gate.refresh(); }} loading={loading}
+          <Button variant="outlined" color="secondary" onClick={() => { refresh(); gate.refresh(); finance.refresh(); alerts.refresh(); activity.refresh(); }} loading={loading}
             startIcon={<AdminIcon name="refresh" />}>Refresh</Button>
           {!platform && <Box sx={{ display: { xs: 'block', sm: 'none' }, flexBasis: '100%', height: 0 }} />}
-          <Button variant="contained" disabled={!data} startIcon={<AdminIcon name="download" />}
+          {hasPermission(user, 'reports.export') && <Button variant="contained" disabled={!data} startIcon={<AdminIcon name="download" />}
             onClick={() => data && downloadCsv('ticketwale-dashboard.csv', [
               ['Scope', 'From (IST)', 'To (IST)', 'Total Organizers', 'Active Organizers', 'Bookings', 'Stored Paid Bookings', 'Purchased Units'],
               [label, from, to, data.organizations ?? null, data.activeOrganizations ?? null, data.bookings ?? null, data.paid ?? null, data.purchasedUnits ?? null],
-            ])}>Export Snapshot</Button>
+            ])}>Export Snapshot</Button>}
         </>} />
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, gap: 3 }}>
         <Button variant="outlined" color="secondary" onClick={() => setDraft(window)} startIcon={<AdminIcon name="filter" />}>Filters</Button>
@@ -100,11 +114,11 @@ export function DashboardPage() {
         {from && <Button size="small" color="secondary" onClick={() => setWindow({ from: '', to: '' })}>{from} – {to} · Clear dates</Button>}
       </Stack>
       <Grid container spacing={4} aria-label={platform ? 'Platform metrics' : 'Organization metrics'}>
-        {primary.slice(0, platform ? 4 : 3).map(([title, key, to, action], index) => <Grid key={title} size={{ xs: 12, sm: 6, lg: 3 }}>
-          <SummaryCard title={title} value={key ? data?.[key] ?? undefined : undefined}
+        {primary.slice(0, platform && canSeeFinance ? 4 : 3).map(([title, key, to, action], index) => <Grid key={title} size={{ xs: 12, sm: 6, lg: 3 }}>
+          <SummaryCard title={title} value={key === 'grossBookingValue' ? finance.data?.grossBookingValue ?? undefined : data?.[key] ?? undefined}
             density="primary" icon={!platform && <AdminIcon name={(['receipt', 'ticket', 'calendar'] as const)[index]} sx={{ fontSize: 16 }} />}
-            description={key === 'published' ? 'Published events' : key ? 'Verified linked records' : 'Financial data unavailable'}
-            footer={cardFooter(to, action, key !== null && data?.[key] != null)} />
+            description={key === 'published' ? 'Published events' : key === 'grossBookingValue' ? 'Recorded booking totals in INR' : 'Verified linked records'}
+            footer={cardFooter(to, action, key === 'grossBookingValue' ? finance.data?.grossBookingValue != null : data?.[key] != null)} />
         </Grid>)}
         {!platform && <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <SummaryCard title="Today's Check-ins" value={gate.data?.observedScans ?? undefined} density="primary"
@@ -131,45 +145,49 @@ export function DashboardPage() {
         </Grid>
         <Grid size={{ xs: 12, lg: 4 }}>
           <Stack spacing={4} sx={{ height: '100%', '& > *': { flex: 1 } }}>
-            {platform && <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
-              <Typography variant="body2" color="text.secondary" sx={{ p: 4, bgcolor: 'workspace.subtle', borderRadius: '8px' }}>Alert stream unavailable.</Typography>
+            {canSeeAlerts && <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
+              {alerts.data?.items.length ? alerts.data.items.map(item => <Typography key={item.id} variant="body2">
+                {item.name} · {item.reference}
+              </Typography>) : <Typography variant="body2" color="text.secondary">{alerts.loading ? 'Loading alerts.' : alerts.error ?? 'No active alerts.'}</Typography>}
             </Panel>}
             {platform ? <Panel title="Today's Check-ins" link={gatePath} action="Gate Ops">
               <Grid container spacing={2}>{['Observed Tickets', 'Check-in Rate', 'Remaining'].map((title, index) => <Grid key={title} size={4}>
                 <Stack sx={{ p: 2, bgcolor: 'workspace.subtle', borderRadius: '8px' }}><Typography variant="caption">{title}</Typography>
                   <strong>{index === 0 ? gate.data?.observedScans ?? '—' : '—'}</strong></Stack>
               </Grid>)}</Grid>
-            </Panel> : <Panel title="Organization" link="/organizations" action="View organization">
+            </Panel> : <Panel title="Organization" link={canVisit(user, '/organizations') ? '/organizations' : undefined} action="View organization">
               <Typography variant="subtitle2">{label}</Typography>
               <SummaryCard title="Unique Paid Buyers" value={data?.uniqueCustomers ?? undefined}
                 description="Distinct buyers from recorded paid orders" density="compact"
                 footer={cardFooter('/customers', 'Open Customers', data?.uniqueCustomers != null)} />
-              <Button component={Link} to="/financial-management" color="secondary" variant="outlined">Open Finance</Button>
-            </Panel>}
-            {!platform && <Panel title="Needs Attention" link="/alerts" action="Alerts Center">
-              <Typography variant="body2" color="text.secondary" sx={{ p: 4, bgcolor: 'workspace.subtle', borderRadius: '8px' }}>Alert stream unavailable.</Typography>
+              {canSeeFinance && <Button component={Link} to="/financial-management" color="secondary" variant="outlined">Open Finance</Button>}
             </Panel>}
           </Stack>
         </Grid>
         <Grid size={{ xs: 12, lg: 7 }}>
-          <Panel title="Top Performing Events" link="/events" action="View all events">
+          <Panel title="Top Performing Events" link={canVisit(user, '/events') ? '/events' : undefined} action="View all events">
             {data?.topEvents?.length ? <TableContainer>
               <Table size="small" aria-label="Top Performing Events">
-                <TableHead><TableRow>{['Event', 'Organizer', 'Tickets Sold', 'GMV'].map((name) => <TableCell key={name}>{name}</TableCell>)}</TableRow></TableHead>
+                <TableHead><TableRow>{['Event', 'Organizer', 'Tickets Sold'].map((name) => <TableCell key={name}>{name}</TableCell>)}</TableRow></TableHead>
                 <TableBody>{data.topEvents.map((event) => <TableRow key={event.id}>
-                  <TableCell><Button color="secondary" component={Link} to={'/events/' + event.id}>{event.name}</Button></TableCell>
-                  <TableCell>{event.organization}</TableCell><TableCell>{event.purchasedUnits}</TableCell><TableCell>—</TableCell>
+                  <TableCell>{canVisit(user, '/events/' + event.id)
+                    ? <Button color="secondary" component={Link} to={'/events/' + event.id}>{event.name}</Button> : event.name}</TableCell>
+                  <TableCell>{event.organization}</TableCell><TableCell>{event.purchasedUnits}</TableCell>
                 </TableRow>)}</TableBody>
               </Table>
-            </TableContainer> : <EmptyTable title="Top Performing Events" columns={['Event', 'Organizer', 'Tickets Sold', 'GMV']}
+            </TableContainer> : <EmptyTable title="Top Performing Events" columns={['Event', 'Organizer', 'Tickets Sold']}
               message={loading ? 'Loading event performance.' : error ? 'Event performance unavailable.' : 'No matching records.'} />}
           </Panel>
         </Grid>
-        <Grid size={{ xs: 12, lg: 5 }}>
+        {canSeeActivity && <Grid size={{ xs: 12, lg: 5 }}>
           <Panel title="Recent Activity" link="/live-activity" action="View all">
-            <EmptyTable title="Recent Activity" columns={['Activity', 'Time']} message="Activity feed unavailable." />
+            {activity.data?.items.length ? activity.data.items.map(item => <Stack key={item.id} spacing={0.5}>
+              <Typography variant="body2">{item.name} · {item.reference}</Typography>
+              <Typography variant="caption" color="text.secondary">{localDate(item.createdAt)}</Typography>
+            </Stack>) : <EmptyTable title="Recent Activity" columns={['Activity', 'Time']}
+              message={activity.loading ? 'Loading activity.' : activity.error ?? 'No matching activity.'} />}
           </Panel>
-        </Grid>
+        </Grid>}
       </Grid>
       {draft && <RightDrawer title="Filters" onClose={() => setDraft(undefined)} footer={<>
         <Button onClick={() => setDraft(undefined)}>Cancel</Button>

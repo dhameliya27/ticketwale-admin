@@ -6,6 +6,8 @@ import mark from '../assets/brand/ticketwale-icon.png';
 import { AdminIcon } from '../components/admin/AdminIcon';
 import { activeDestination, visibleNavigation, type NavigationItem } from './navigation';
 import { SidebarNavItem } from './SidebarNavItem';
+import { useAuth } from '../features/auth/hooks/useAuth';
+import { canVisit } from '../constants/permissions';
 
 interface Props {
   collapsed: boolean;
@@ -45,6 +47,7 @@ function SidebarParent({ label, items, active, onNavigate }: {
 
 export function Sidebar({ collapsed, mobile, mobileOpen, platform, role, onToggle, onClose }: Props) {
   const mini = collapsed && !mobile;
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const [closedGroups, setClosedGroups] = useState<Record<string, string>>({});
   const activePath = activeDestination(pathname, platform)?.item.path;
@@ -71,7 +74,7 @@ export function Sidebar({ collapsed, mobile, mobileOpen, platform, role, onToggl
         // A classic scrollbar reserves its own gutter inside the scrollport.
         scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' },
       }}>
-        {visibleNavigation(platform).map(({ group, items }) => {
+        {visibleNavigation(platform, path => canVisit(user, path)).map(({ group, items }) => {
           const open = mini || closedGroups[group] !== pathname;
           return (
             <Stack key={group} spacing={0.75}>
